@@ -32,7 +32,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   assert.ok(css.includes("--pine:#FF6A00"));
   assert.ok(css.includes(".feed__list:has(>.feed__empty)"));
   assert.ok(sw.includes('"/app.css?v=20261227-catalog-sort-filter1"'));
-  assert.ok(sw.includes("valex-static-v124"));
+  assert.ok(sw.includes("valex-static-v125"));
   assert.ok(headers.includes("/app.css"));
   assert.ok(headers.includes("max-age=86400"));
   assert.ok(headers.includes("/img/*"));
@@ -152,7 +152,7 @@ test("les quatre visuels officiels existent et sont precaches pour le mobile", (
     assert.match(svg, /#111111/);
   }
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v124/);
+  assert.match(sw, /valex-static-v125/);
   assert.match(sw, /20261224-rotor/);
   for (const ad of VALEX_HOUSE_ADS) {
     assert.ok(sw.includes(ad.imagePath), `visuel absent du cache : ${ad.imagePath}`);
@@ -285,7 +285,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   const precachePaths = [...cacheBlock.matchAll(/"([^"]+)"/g)].map(([, path]) => path.split("?")[0]);
   assert.ok(!precachePaths.some((path) => /^\/(?:wallet|commandes?|orders?|profils?|profiles?)(?:\/|$)/i.test(path)));
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v124/);
+  assert.match(sw, /valex-static-v125/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v89/);
@@ -584,9 +584,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v124/);
+  assert.match(sw, /valex-static-v125/);
   assert.match(sw, /locale\.js\?v=20261230-wallet-checkout1/);
-  assert.match(worker, /valex-static-v124/);
+  assert.match(worker, /valex-static-v125/);
   assert.match(worker, /locale\.js\?v=20261230-wallet-checkout1/);
 });
 
@@ -605,21 +605,19 @@ test("le compte met en avant le programme Ambassadeur et masque l’ancien accè
 });
 
 
-test("le checkout public propose NatCash et conserve le paiement par Carte VAlex", () => {
+test("le checkout public se paie uniquement avec le portefeuille VAlex", () => {
   const html = site("index.html");
   const start = html.indexOf("V.checkout = async function");
   const end = html.indexOf("V.paymentReturn = async function", start);
   const ui = html.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.ok(ui.includes('let checkoutMethod = "natcash"'));
+  assert.ok(ui.includes('const checkoutMethod = "wallet"'));
   assert.ok(ui.includes('sb.rpc("wallet_checkout"'));
   assert.ok(ui.includes('sb.rpc("my_buyer_wallet")'));
   assert.ok(ui.includes('name="valex-checkout-method" value="wallet"'));
-  assert.ok(ui.includes('name="valex-checkout-method" value="natcash"'));
-  assert.ok(ui.includes("checkout_place_order_group_v2"));
-  assert.ok(ui.includes('p_method: "natcash"'));
-  assert.ok(ui.includes('p_provider: "kobara"'));
-  assert.ok(ui.includes('sb.functions.invoke("valex-kobara"'));
+  assert.ok(!ui.includes('value="natcash"'));
+  assert.ok(!ui.includes("checkout_place_order_group_v2"));
+  assert.ok(ui.includes("Rechargez votre portefeuille avec MonCash ou NatCash"));
 });
 test("les logos de paiement sont locaux et disponibles hors ligne", () => {
   const locale = site("locale.js");
@@ -775,7 +773,7 @@ test("le catalogue qui répond après le délai efface l'alerte et réactive la 
 test("le formulaire produit ne lit pas une catégorie absente", () => {
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
-  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const end = html.indexOf("  async ads(){", start);
   assert.ok(start >= 0 && end > start);
   const form = html.slice(start, end);
   assert.match(form, /!Array\.isArray\(S\.rayons\)\|\|!S\.rayons\.length/);
@@ -798,7 +796,7 @@ test("la fiche produit dispose des libellés kreyòl nécessaires", () => {
 test("le formulaire produit utilise le paiement central VAlex sans numéro personnel vendeur", () => {
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
-  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const end = html.indexOf("  async ads(){", start);
   assert.ok(start >= 0 && end > start);
   const form = html.slice(start, end);
   assert.match(form, /payModeHTML\(\)/);
@@ -834,7 +832,7 @@ test("les options de variantes restent neutres avant la classification automatiq
 test("la publication relie les photos aux variantes exactes", () => {
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
-  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const end = html.indexOf("  async ads(){", start);
   const form = html.slice(start, end);
   assert.match(form, /variant_id:i\.variant_id\|\|null/);
   assert.match(form, /data-vi=/);
@@ -848,7 +846,7 @@ test("la publication relie les photos aux variantes exactes", () => {
 test("la description doit être renseignée et l'IA la rédige en kreyòl", () => {
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
-  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const end = html.indexOf("  async ads(){", start);
   const form = html.slice(start, end);
   assert.match(form, /Description en créole haïtien/);
   assert.match(form, /id="pD" required/);
@@ -906,7 +904,7 @@ test("les filtres publics priorisent le public Enfant et respectent les sous-ray
 test("le formulaire vendeur harmonise le public avec le rayon et bloque une incohérence avant sauvegarde", () => {
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
-  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const end = html.indexOf("  async ads(){", start);
   const form = html.slice(start, end);
   assert.match(form, /const expectedAudienceForCategory=\(\)=>/);
   assert.match(form, /function applyExpectedAudience\(\)/);
@@ -942,7 +940,7 @@ test("les métadonnées de composition et de livraison sont gérées par le Work
   assert.match(worker, /Départements où la livraison est possible/);
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
-  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const end = html.indexOf("  async ads(){", start);
   const form = html.slice(start, end);
   assert.doesNotMatch(form, /pPieceMode|pIncludedPieces|pLimitDepartments|pDeliveryDepartments/);
   assert.doesNotMatch(form, /pMax|pColFor|id="pCol"/);
@@ -1007,7 +1005,7 @@ test("la catégorie et le public sont appliqués sans étape de confirmation man
 test("la page Paiement vendeur n'expose plus de numéros de paiement personnels", () => {
   const html = site("index.html");
   const start = html.indexOf("  async payment(){");
-  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const end = html.indexOf("  async ads(){", start);
   assert.ok(start >= 0 && end > start);
   const view = html.slice(start, end);
   assert.match(view, /payment_providers/);
@@ -1028,8 +1026,8 @@ test("les informations de paiement restent vérifiées et le nouvel assistant ne
   const faq = site("faq.html");
   const hub = site("ai-hub.js");
   const edge = repoFile("supabase/functions/valex-ai/index.ts");
-  assert.match(faq, /Pour une commande, choisissez NatCash ou le solde disponible de votre Carte VAlex/);
-  assert.match(faq, /La recharge de la Carte VAlex par carte bancaire n\x27est pas encore disponible/);
+  assert.match(faq, /Rechargez votre portefeuille VAlex avec MonCash ou NatCash, puis payez vos commandes avec ce solde/);
+  assert.match(faq, /La recharge par carte bancaire n\x27est pas encore disponible/);
   assert.match(faq, /Les retraits utilisent le moyen permanent enregistré/);
   assert.doesNotMatch(faq, /Tranzak/i);
   assert.doesNotMatch(faq, /MonCash est le moyen proposé pour les nouvelles commandes et les recharges du portefeuille/);
@@ -1038,12 +1036,12 @@ test("les informations de paiement restent vérifiées et le nouvel assistant ne
   assert.doesNotMatch(faqSource, /MonCash est le moyen proposé pour les nouvelles commandes et les recharges du portefeuille|via Tranzak/i);
   const about = site("infos/apropos.html");
   const conditions = site("infos/conditions.html");
-  assert.match(about, /NatCash ou le solde disponible de la Carte VAlex/);
+  assert.match(about, /solde du portefeuille VAlex, rechargé par MonCash ou NatCash/);
   assert.doesNotMatch(about, /via Tranzak|MonCash et NatCash peuvent être proposés/);
-  assert.match(conditions, /NatCash ou le solde disponible de votre Carte VAlex/);
+  assert.match(conditions, /solde de votre portefeuille VAlex, rechargé par MonCash ou NatCash/);
   assert.doesNotMatch(conditions, /via Tranzak|MonCash et NatCash peuvent être proposés/);
   assert.match(faq, /statut « Payé » apparaît dans votre compte VAlex/);
-  assert.match(faq, /gratuites jusqu'au 31 décembre 2026 inclus/);
+  assert.match(faq, /premier mois gratuit, qui commence le jour de sa validation/);
   assert.ok(faq.includes("https://apropos.valexboutique.store/#gratuite"));
   assert.doesNotMatch(faq, /paiement VAlex via MonCash est activé en production|NatCash n'est pas proposé/);
   for (const jargon of ["webhook", "côté serveur", "America/Port-au-Prince", "registre comptable distinct", "QG", "depuis l'API"]) {
@@ -1546,7 +1544,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20261211-tiered1/);
-  assert.match(sw, /valex-static-v124/);
+  assert.match(sw, /valex-static-v125/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -1979,7 +1977,7 @@ test("les réglages ne montrent plus la langue indisponible et le choix des vari
 test("le formulaire vendeur utilise l’assistant VAlex de publication en trois étapes", () => {
   const html = site("index.html");
   const start = html.indexOf("async productForm(id){");
-  const end = html.indexOf("/* ---------- PARRAINAGE ---------- */", start);
+  const end = html.indexOf("  async ads(){", start);
   assert.ok(start >= 0 && end > start);
   const form = html.slice(start, end);
   for (const token of [
@@ -2011,7 +2009,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v124/);
+  assert.match(sw, /valex-static-v125/);
 });
 
 test("le parcours vendeur présente Produit, Variantes puis Vente", () => {
@@ -2021,7 +2019,7 @@ test("le parcours vendeur présente Produit, Variantes puis Vente", () => {
   assert.match(html, /Étape 1 sur 3/);
   assert.match(html, /visiblePanes=activeWizardStep===0/);
   assert.ok(worker.includes("title:'Vente'") && worker.includes("?2:1"));
-  const form = html.slice(html.indexOf("async productForm(id){"), html.indexOf("/* ---------- PARRAINAGE ---------- */"));
+  const form = html.slice(html.indexOf("async productForm(id){"), html.indexOf("  async ads(){"));
   assert.ok(form.indexOf("sb.from('product_variants').insert") < form.indexOf("sb.from('product_images').insert"));
   assert.match(worker, /vx-publishing-polish/);
   assert.match(worker, /vx-pub-progress__fill/);
@@ -2129,8 +2127,8 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
 test("le Service Worker public est invalidé en version 90", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v124/);
-  assert.match(sw, /valex-static-v124/);
+  assert.match(worker, /valex-static-v125/);
+  assert.match(sw, /valex-static-v125/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2189,19 +2187,19 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
   const rows = JSON.parse(worker.slice(start + "const appReplacements = ".length, end));
   assert.ok(rows.some(([from,to]) => from.includes("function totals(){let sub=0,ship=0,n=0") && to.includes("shipFor(on,delivery,departmentForEstimate(g))")));
   assert.equal(rows.filter(([from,to]) => from.includes("const dText=del?") && to.includes("Autres départements :")).length, 3);
-  assert.ok(rows.some(([from,to]) => from.includes("dfee!=null") && to.includes("shipFor([{products:pr}],dl")));
+  assert.ok(rows.some(([from,to]) => from.includes("(myDep&&pr.ship_mode") && to.includes("shipFor([{products:pr}],dl")));
 });
 
 test("les paramètres de livraison sont mis à jour avec le cache public v90", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v124/);
-  assert.match(sw, /valex-static-v124/);
+  assert.match(worker, /valex-static-v125/);
+  assert.match(sw, /valex-static-v125/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
 });
 
 
-test("le Worker préserve le checkout NatCash natif sans réécrire l'ancien parcours vendeur", () => {
+test("le Worker préserve le paiement par portefeuille sans réécrire l'ancien parcours vendeur", () => {
   const html = site("index.html");
   const worker = site("_worker.js");
   const supabase = html.indexOf("supabase.js");
@@ -2223,16 +2221,14 @@ test("le Worker préserve le checkout NatCash natif sans réécrire l'ancien par
   const transform = new Function("source", definitions + "; return patchMainInlineScript(source);");
   const transformed = transform(inline);
 
-  assert.match(transformed, /let checkoutMethod = "natcash";/);
-  assert.match(transformed, /name="valex-checkout-method" value="natcash"/);
+  assert.match(transformed, /const checkoutMethod = "wallet";/);
+  assert.doesNotMatch(transformed, /name="valex-checkout-method" value="natcash"/);
   const nativeCheckoutStart = transformed.indexOf("V.checkout = async function ()");
   const nativeCheckoutEnd = transformed.indexOf("V.paymentReturn = async function", nativeCheckoutStart);
   assert.ok(nativeCheckoutStart >= 0 && nativeCheckoutEnd > nativeCheckoutStart);
   const nativeCheckout = transformed.slice(nativeCheckoutStart, nativeCheckoutEnd);
-  assert.match(nativeCheckout, /checkout_place_order_group_v2/);
-  assert.match(nativeCheckout, /p_method: "natcash"/);
-  assert.match(nativeCheckout, /p_provider: "kobara"/);
-  assert.match(nativeCheckout, /sb\.functions\.invoke\("valex-kobara"/);
+  assert.match(nativeCheckout, /sb\.rpc\("wallet_checkout"/);
+  assert.doesNotMatch(nativeCheckout, /checkout_place_order_group_v2|p_method: "natcash"/);
   assert.doesNotMatch(nativeCheckout, /p_method: "moncash"/);
   assert.doesNotMatch(nativeCheckout, /sb\.rpc\(['"]place_order['"]/);
   assert.doesNotMatch(nativeCheckout, /valex-pay/);
@@ -2623,7 +2619,7 @@ test("la fiche produit utilise la version du dictionnaire créole et invalide le
   const html = site("index.html");
   const sw = site("sw.js");
   assert.match(html, /locale\.js\?v=20261230-wallet-checkout1/);
-  assert.match(sw, /valex-static-v124/);
+  assert.match(sw, /valex-static-v125/);
   assert.match(sw, /locale\.js\?v=20261230-wallet-checkout1/);
 });
 
@@ -2699,10 +2695,10 @@ test("OAuth consent page is served securely and protected-resource metadata is r
 
 
 
-test("les squelettes de page conservent leur hauteur et restent visibles au moins 3,2 secondes", () => {
+test("les squelettes de page conservent leur hauteur et ne retardent pas les données déjà prêtes", () => {
   const html = site("index.html");
   const css = site("app.css");
-  assert.ok(html.includes("const VALEX_SKELETON_MIN_MS=3200"));
+  assert.ok(html.includes("const VALEX_SKELETON_MIN_MS=250"));
   assert.ok(html.includes("function ensureSkeletonMinimum(startedAt)"));
   assert.ok(html.includes("skeleton(4,'account')"));
   assert.ok(html.includes("skeleton(1,'product')"));
@@ -2769,10 +2765,10 @@ test("le HTML, le Worker et le Service Worker servent les mêmes versions de cha
   const animation = site("loading-animations.js");
   assert.ok(html.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(html.includes("loading-animations.js?v=20261226-skeleton-flow1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v124"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v125"'));
   assert.ok(sw.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(sw.includes("loading-animations.js?v=20261226-skeleton-flow1"));
-  assert.ok(worker.includes("valex-static-v124"));
+  assert.ok(worker.includes("valex-static-v125"));
   assert.ok(worker.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(worker.includes("loading-animations.js?v=20261226-skeleton-flow1"));
   const start = worker.indexOf("const VALEX_SW_SOURCE=");

@@ -88,7 +88,8 @@ const SYSTEM_POLICY = [
   "Reject only clear, explicit marketplace-prohibited activity: firearms or explosives, illegal drugs, tobacco/nicotine, sexual exploitation, clear scams, fraudulent activity, or explicit counterfeit sales. A generic mention of a brand, a spelling mistake, or an unusual business name is not proof.",
   "Do not infer ethnicity, religion, nationality, political views, health, wealth, or trustworthiness from a person's or shop's name, language, city, department, or writing style. Do not treat a Haitian location or informal business format as a risk.",
   "Do not claim to verify legal identity, ownership, registration, physical existence, phone ownership, or the identity-verification badge. You have no identity documents or independent proof of those facts.",
-  "If information is ambiguous, incomplete in a way that prevents a safe decision, or requires external evidence, choose manual_review. Do not invent facts.",
+  "Choose manual_review only for a serious concern: credible signs of a prohibited activity, fraud, or danger that you cannot confirm. Missing details, short descriptions, and spelling mistakes are not serious: approve them when nothing suggests a prohibited activity. Do not invent facts.",
+  "The reason is shown to the shop owner. For reject or manual_review, say in simple French exactly what in the submitted information caused the decision.",
   "Return only JSON: decision (approve|reject|manual_review), confidence (0..1), risk_flags (array of short snake_case labels), reason (one concise factual sentence in French).",
 ].join("\n");
 

@@ -1248,7 +1248,7 @@
     } else {
       const rules = card(host, "Conditions à lire avant chaque proposition",
         "Le taux est proposé par vous, puis accepté ou négocié par le propriétaire. Aucun contrat ne démarre sur une simple demande.");
-      const list = add(rules.body, el("ul", null, "partner-terms-list"));
+      const list = add(rules, el("ul", null, "partner-terms-list"));
       [
         "Commission librement proposée entre 0 % et 10 %, par pas de 0,1 %.",
         "Durée initiale : 365 jours. Le renouvellement exige un nouvel accord.",
@@ -1614,7 +1614,7 @@
           if (S.mode === "partner") {
             const program = card(view, "Programme influenceur & ambassadeur",
               "Déposez votre candidature influenceur, puis gérez vos propositions et commissions dans cet espace.");
-            add(program.body, link("Voir le programme influenceur", "#/programme-ambassadeur?type=ambassadeur", "btn--quiet"));
+            add(program, link("Voir le programme influenceur", "#/programme-ambassadeur?type=ambassadeur", "btn--quiet"));
           }
         }
         else if (S.tab === "invite" && S.mode === "seller") invitationComposer(view, client, S.data.shops);

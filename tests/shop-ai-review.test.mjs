@@ -6,9 +6,9 @@ import { chooseShopReviewOutcome, SHOP_AUTO_APPROVE_MIN, SHOP_AUTO_REJECT_MIN } 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("the AI only auto-approves high-confidence ordinary shops", () => {
-  assert.equal(SHOP_AUTO_APPROVE_MIN, 0.90);
+  assert.equal(SHOP_AUTO_APPROVE_MIN, 0.70);
   assert.equal(chooseShopReviewOutcome({ decision: "approve", confidence: 0.94 }).state, "approved");
-  assert.equal(chooseShopReviewOutcome({ decision: "approve", confidence: 0.89 }).state, "manual_review");
+  assert.equal(chooseShopReviewOutcome({ decision: "approve", confidence: 0.69 }).state, "manual_review");
 });
 
 test("the AI only auto-rejects explicit prohibited activity at a stricter threshold", () => {
