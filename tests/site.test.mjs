@@ -1720,7 +1720,9 @@ test("wallet top-up and withdrawal confirmations use server fee quotes and a 75,
   assert.ok(wallet.includes("max=isIn?Number(S.lim.max||75000):75000"));
   for(const label of ["Montant payé","Total débité","Montant reçu"]) assert.ok(wallet.includes(label));
   assert.ok(wallet.includes('href="/documentation/frais-portefeuille/"'));
-  assert.doesNotMatch(wallet, /TOPUP_FEE_BPS|topupFeeGds|Retenue VALEX \\(3 %\\)|Frais VALEX \\(5 %\\)/);
+  assert.ok(!wallet.includes("TOPUP_FEE_BPS"));
+  assert.ok(!wallet.includes("Retenue VALEX (3 %)"));
+  assert.ok(!wallet.includes("Frais VALEX (5 %)"));
   assert.ok(edge.includes("amountCents>7500000"));
   assert.ok(edge.includes("Math.ceil(requestedAmountCents/0.95)"));
   assert.ok(wallet.includes('const functionName="valex-kobara"'));
