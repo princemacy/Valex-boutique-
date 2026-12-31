@@ -307,6 +307,11 @@ const api = {
   assessBuyerRefundsAccess,
   buyerRefundSteps,
   buyerRefundNote,
+  CONFIRM_WORD,
+  sumRefunds,
+  validateCompletion,
+  validateDecision,
+  validateRequest,
 };
 
 if (typeof window !== "undefined") {

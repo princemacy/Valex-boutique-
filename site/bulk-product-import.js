@@ -176,7 +176,6 @@
       if (attachError) throw attachError;
       const { error: targetError } = await db.rpc("storage_set_publish_bucket", { p_asset: claimId, p_bucket: "product-images" });
       if (targetError) throw targetError;
-      moderationStarted = true;
       const { data: moderation, error: moderationError } = await db.functions.invoke("valex-auto-moderate", { body: { assetId: claimId } });
       if (moderationError) throw moderationError;
       if (moderation?.status !== "published" || moderation?.published !== true) {
