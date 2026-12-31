@@ -7,7 +7,6 @@ const tranzak = await readFile(new URL("../supabase/functions/valex-tranzak/inde
 const tranzakPauseMigration = await readFile(new URL("../supabase/migrations/20261215143500_set_tranzak_live_mode_keep_disabled.sql", import.meta.url), "utf8");
 const wallet = await readFile(new URL("../site/buyer-wallet.js", import.meta.url), "utf8");
 const walletHtml = await readFile(new URL("../site/buyer-wallet.html", import.meta.url), "utf8");
-const checkoutHelper = await readFile(new URL("../site/checkout-payment-method.js", import.meta.url), "utf8");
 const orders = await readFile(new URL("../site/orders.js", import.meta.url), "utf8");
 const migration = await readFile(new URL("../supabase/migrations/20261228055959_valex_payment_receipts_and_wallet_split.sql", import.meta.url), "utf8");
 const checkoutGrant = await readFile(new URL("../supabase/migrations/20261228062050_valex_natcash_checkout_authenticated_grant.sql", import.meta.url), "utf8");
@@ -15,12 +14,8 @@ const receipt = await readFile(new URL("../site/payment-receipt.js", import.meta
 const sw = await readFile(new URL("../site/sw.js", import.meta.url), "utf8");
 const worker = await readFile(new URL("../site/_worker.js", import.meta.url), "utf8");
 
-test("NatCash is the default direct order method while VAlex wallet stays available", () => {
-  assert.match(checkoutHelper, /window\.VAlexVideoApp/);
-  assert.match(checkoutHelper, /V\.checkout/);
-  assert.match(checkoutHelper, /valex-checkout-method"\]\[value="natcash"/);
-  assert.match(checkoutHelper, /dispatchEvent\(new Event\("change", \{ bubbles: true \}\)\)/);
-  assert.match(orders, /import "\.\/checkout-payment-method\.js";/);
+test("the old NatCash checkout preselection is gone", () => {
+  assert.doesNotMatch(orders, /checkout-payment-method/);
   assert.match(orders, /import "\.\/payment-receipt\.js\?v=20261231-receipt1";/);
 });
 
@@ -219,9 +214,7 @@ test("uncertain wallet top-ups remain recoverable until a signed provider event"
   assert.match(walletHtml,/buyer-wallet\.js\?v=20261231-wallet-fee-grid1/);
 });
 test("receipt and checkout modules are in the new PWA and Cloudflare Worker cache", () => {
-  assert.match(sw, /valex-static-v125/);
-  assert.match(sw, /\/checkout-payment-method\.js/);
+  assert.match(sw, /valex-static-v126/);
   assert.match(sw, /\/payment-receipt\.js/);
-  assert.match(worker, /valex-static-v125/);
-  assert.match(worker, /checkout-payment-method\.js/);
+  assert.match(worker, /valex-static-v126/);
 });

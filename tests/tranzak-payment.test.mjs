@@ -85,17 +85,14 @@ test("Tranzak processing fees remain configurable and reflect the published base
   assert.match(edge, /tranzak_natcash_min_fee_cents/);
 });
 
-test("order checkout supports VAlex wallet and direct NatCash through Kobara", () => {
+test("order checkout uses only the VAlex wallet", () => {
   const start = checkout.indexOf("V.checkout = async function");
   const end = checkout.indexOf("V.paymentReturn = async function", start);
   const ui = checkout.slice(start, end);
   assert.ok(ui.includes('sb.rpc("wallet_checkout"'));
   assert.ok(ui.includes('sb.rpc("my_buyer_wallet")'));
   assert.ok(ui.includes('name="valex-checkout-method" value="wallet"'));
-  assert.ok(ui.includes('name="valex-checkout-method" value="natcash"'));
-  assert.ok(ui.includes('sb.rpc("checkout_place_order_group_v2"'));
-  assert.ok(ui.includes('p_method: "natcash"'));
-  assert.ok(ui.includes('p_provider: "kobara"'));
+  assert.ok(!ui.includes('value="natcash"'));
   assert.ok(ui.includes('go("#/portefeuille")'), "solde insuffisant : renvoie vers le portefeuille");
   assert.ok(checkout.includes('owned && owned.provider === "tranzak" ? "valex-tranzak" : "valex-kobara"'), "les anciennes sessions restent lisibles");
 });
