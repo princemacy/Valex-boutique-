@@ -1724,7 +1724,7 @@ test("wallet top-up and withdrawal confirmations use server fee quotes and a 75,
   assert.ok(!wallet.includes("Retenue VALEX (3 %)"));
   assert.ok(!wallet.includes("Frais VALEX (5 %)"));
   assert.ok(edge.includes("amountCents>7500000"));
-  assert.ok(edge.includes("Math.ceil(requestedAmountCents/0.95)"));
+  assert.ok(edge.includes("Math.round(requestedAmountCents/0.95)"));
   assert.ok(wallet.includes('const functionName="valex-kobara"'));
   assert.ok(wallet.includes('x.provider==="tranzak"'));
 });
@@ -1752,7 +1752,7 @@ test("VAlex uses NatCash for orders and MonCash/NatCash for wallet top-ups while
   assert.match(wallet, /data-m="moncash"/);
   assert.match(wallet, /data-m="natcash"/);
   assert.match(wallet, /wallet-payment-option--soon/);
-  assert.match(page, /buyer-wallet\.js\?v=20261228-wallet-3-minute-timeout1/);
+  assert.match(page, /buyer-wallet\.js\?v=20261231-wallet-fee-grid1/);
 });
 
 test("le webhook Kobara suit le format documenté sans exiger des en-têtes non documentés", () => {
@@ -2844,11 +2844,11 @@ test("the public wallet tariff page is human-readable, discoverable and served b
   for(const rate of ["2,6 %","3,1 %","3,5 %","3,9 %","4,5 %","5 %","6,5 %","7,5 %"]) assert.ok(page.includes(rate));
   assert.ok(page.includes("75 000 GDS par opération"));
   assert.ok(page.includes("20 recharges et retraits par jour"));
-  assert.ok(page.includes("Transferts internes"));
+  assert.ok(page.includes("transferts internes"));
   assert.ok(index.includes("Tarifs du portefeuille"));
   assert.ok(llms.includes("https://valexboutique.store/documentation/frais-portefeuille/"));
   assert.ok(full.includes("### Tarifs du portefeuille VAlex"));
   assert.ok(worker.includes('new URL("/documentation/frais-portefeuille/index.html", u)'));
-  assert.ok(worker.includes('esc(u.origin + "/documentation/frais-portefeuille/")'));
+  assert.ok(worker.includes('esc(u.origin) + "/documentation/frais-portefeuille/'));
   assert.ok(wallet.includes('href="/documentation/frais-portefeuille/"'));
 });

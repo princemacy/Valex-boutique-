@@ -171,7 +171,7 @@ test("Kobara sends enough gross withdrawal value to cover its 5% retention", () 
   const withdrawal=edge.slice(start,end);
   assert.ok(withdrawal.includes("Math.round(requestedAmountCents/0.95)"));
   assert.ok(withdrawal.includes("amount:Number((providerAmountCents/100).toFixed(2))"));
-  assert.ok(withdrawal.includes("Kobara retient 5% du montant brut envoyé"));
+  assert.ok(withdrawal.includes("Kobara retient 5 % du montant envoyé"));
   assert.ok(withdrawal.includes("p_amount_cents:amountCents"));
 });
 
