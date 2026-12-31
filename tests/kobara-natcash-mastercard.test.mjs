@@ -133,7 +133,7 @@ test("Kobara wallet top-ups reconcile confirmed states at the three-minute deadl
   assert.match(edge,/const WALLET_TOPUP_TIMEOUT_MS = 3 \* 60 \* 1000/);
   assert.match(edge,/expires_at:new Date\(Date\.now\(\)\+WALLET_TOPUP_TIMEOUT_MS\)/);
   assert.match(status,/Date\.now\(\)-createdAt>=WALLET_TOPUP_TIMEOUT_MS/);
-  assert.match(status,/readKobaraWalletPayment\\(c,String\\(initial\\.provider_payment_id\\)\\)/);
+  assert.ok(status.includes("readKobaraWalletPayment(c,String(initial.provider_payment_id))"));
   assert.match(status,/paymentStatus===\"succeeded\"\?\"payment\.succeeded\"/);
   assert.match(status,/paymentStatus===\"failed\"\?\"payment\.failed\"/);
   assert.match(status,/paymentStatus===\"expired\"\?\"payment\.expired\"/);
