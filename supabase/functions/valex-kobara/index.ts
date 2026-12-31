@@ -505,7 +505,7 @@ async function walletTopupCreate(req:Request,b:Record<string,unknown>,userId:str
     }).select("id,amount_cents,fee_cents,charge_amount_cents,net_amount_cents,environment,provider,method,status,provider_payment_id,provider_reference,provider_session_id,checkout_url,idempotency_key,expires_at").single();
     if(insertError||!created){
       const dailyLimitMessage=String(insertError?.message??"");
-      if(insertError&&/^Limite atteinte\\s*:/i.test(dailyLimitMessage))
+      if(insertError&&/^Limite atteinte\s*:/i.test(dailyLimitMessage))
         return out({error:dailyLimitMessage},429,req.headers.get("origin"));
       if(insertError?.code==="23505"){
         const {data:race}=await db.from("buyer_wallet_topups")
