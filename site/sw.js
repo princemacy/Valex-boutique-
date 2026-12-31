@@ -92,7 +92,7 @@ const PRECACHE = [
   "/video-upload.css?v=20261222-upload-mobile-sticky1",
   "/video-experience.js?v=20261230-boutique-videos1",
   "/video-experience.css?v=20261230-video-social-rail-fix1",
-  "/payment-receipt.js?v=20261227-receipt2",
+  "/payment-receipt.js?v=20261231-receipt1",
   "/checkout-payment-method.js",
   "/moncash.svg",
   "/natcash.svg",
