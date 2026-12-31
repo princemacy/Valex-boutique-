@@ -149,40 +149,40 @@ test("Kobara checks the merchant payment list before releasing a timed-out top-u
   const statusStart=edge.indexOf("async function walletTopupStatus");
   const statusEnd=edge.indexOf("async function adPaymentCreate",statusStart);
   const status=edge.slice(statusStart,statusEnd);
-  assert.match(reader,/c\.base+"\\/payments\\/"+encodeURIComponent\(paymentId\)/);
-  assert.match(reader,/direct\.status!==404/);
-  assert.match(reader,/c\.base+"\\/payments\?limit=100"/);
-  assert.match(reader,/Array\.isArray\(raw\?\.data\)/);
-  assert.match(reader,/String\(item\?\.id\?\?""\)===paymentId/);
-  assert.match(reader,/state:"not_found"/);
-  assert.match(status,/providerRead\.state==="not_found"/);
-  assert.match(status,/\.update\(\{status:"failed"\}\)/);
-  assert.match(status,/\.eq\("provider_payment_id",String\(initial\.provider_payment_id\)\)/);
-  assert.match(status,/\.in\("status",\["created","pending","review"\]\)/);
-  assert.match(status,/\.is\("paid_at",null\)/);
-  assert.match(status,/\.is\("provider_event_id",null\)/);
-  assert.match(status,/KOBARA_WALLET_TOPUP_PROVIDER_PAYMENT_NOT_FOUND_CLOSED/);
-  assert.doesNotMatch(status,/response\.status===404/);
+  assert.ok(reader.includes('c.base+"/payments/"+encodeURIComponent(paymentId)'));
+  assert.ok(reader.includes("direct.status!==404"));
+  assert.ok(reader.includes('c.base+"/payments?limit=100"'));
+  assert.ok(reader.includes("Array.isArray(raw?.data)"));
+  assert.ok(reader.includes('String(item?.id??"")===paymentId'));
+  assert.ok(reader.includes('state:"not_found"'));
+  assert.ok(status.includes('providerRead.state==="not_found"'));
+  assert.ok(status.includes('.update({status:"failed"})'));
+  assert.ok(status.includes('.eq("provider_payment_id",String(initial.provider_payment_id))'));
+  assert.ok(status.includes('.in("status",["created","pending","review"])'));
+  assert.ok(status.includes('.is("paid_at",null)'));
+  assert.ok(status.includes('.is("provider_event_id",null)'));
+  assert.ok(status.includes("KOBARA_WALLET_TOPUP_PROVIDER_PAYMENT_NOT_FOUND_CLOSED"));
+  assert.ok(!status.includes("response.status===404"));
 });
 
 test("Kobara sends enough gross withdrawal value to cover its 5% retention", () => {
   const start=edge.indexOf("async function walletWithdrawCreate");
   const end=edge.indexOf("async function readKobaraWalletPayment",start);
   const withdrawal=edge.slice(start,end);
-  assert.match(withdrawal,/providerAmountCents=Math\.ceil\(requestedAmountCents\/0\.95\)/);
-  assert.match(withdrawal,/amount:Number\(\(providerAmountCents\/100\)\.toFixed\(2\)\)/);
-  assert.match(withdrawal,/Kobara retient 5% du montant brut envoyé/);
-  assert.match(withdrawal,/p_amount_cents:amountCents/);
+  assert.ok(withdrawal.includes("Math.ceil(requestedAmountCents/0.95)"));
+  assert.ok(withdrawal.includes("amount:Number((providerAmountCents/100).toFixed(2))"));
+  assert.ok(withdrawal.includes("Kobara retient 5% du montant brut envoyé"));
+  assert.ok(withdrawal.includes("p_amount_cents:amountCents"));
 });
 
 test("Kobara top-ups reject amounts above 75,000 GDS and surface the daily limit", () => {
   const start=edge.indexOf("async function walletTopupCreate");
-  const end=edge.indexOf("async function walletTopupStatus",start);
+  const end=edge.indexOf("async function readKobaraWalletPayment",start);
   const topup=edge.slice(start,end);
-  assert.match(topup,/amountCents>7500000/);
-  assert.match(topup,/100 à 75 000 GDS par opération/);
-  assert.match(topup,/Limite atteinte\\s\*:/);
-  assert.match(topup,/\},429,req\.headers\.get\("origin"\)\)/);
+  assert.ok(topup.includes("amountCents>7500000"));
+  assert.ok(topup.includes("100 à 75 000 GDS par opération"));
+  assert.ok(topup.includes('^Limite atteinte\\s*:'));
+  assert.ok(topup.includes('},429,req.headers.get("origin"))'));
 });
 
 test("Tranzak is paused for new operations while old payment statuses remain readable", () => {
