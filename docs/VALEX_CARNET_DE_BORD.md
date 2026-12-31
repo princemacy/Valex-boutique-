@@ -1439,3 +1439,14 @@ Cette note remplace les limites d'activation indiquées dans la note de portage 
 - Aucune modification de `fee_grid`, de `app_settings`, des fonctions SQL, des fonctions Edge en production ou des données Supabase.
 - Aucun paiement, retrait, recharge, transfert, solde, compte ou reçu réel créé ou modifié.
 - Le réglage `fee_grid_cap_to_displayed=on` reste un point bloquant pour appliquer effectivement les taux supérieurs de la grille ; il est laissé intact en attendant une autorisation distincte.
+
+
+## Complément du 31 décembre 2026 — PR #509, version de reçu et état CI
+
+- Le retrait Kobara utilise maintenant `Math.round(montant demandé en centimes / 0,95)` au centime le plus proche. La documentation officielle Kobara décrit une retenue de 5 % sur le montant brut et un versement net de 95 % (exemple public : 1 000 HTG brut → 950 HTG net). Le choix d'arrondi au centime proche évite un excédent inutile sur certains petits montants.
+- Le reçu de recharge a remplacé le libellé fixe « Retenue VAlex (3 %) » par « Frais de recharge VAlex ». Son import et son entrée de cache portent désormais la version `20261231-receipt1`. La copie du Service Worker dans le Worker est de nouveau comparée octet pour octet à `site/sw.js` : égalité confirmée en lecture du dépôt.
+- **PR #509** : ouverte vers `main`, puis convertie en brouillon car les workflows n'exécutent pas leurs étapes. À la dernière vérification, la branche était `fix/wallet-fee-grid-withdrawal-20261231`, head `46ca618e2e95dc6f3e734c0e38adb28171c5b5e6`, PR ouverte/non fusionnée.
+- Première tentative CI sur le commit précédent : `Verify`, `Partner migration isolated SQL`, `AI quota isolated PostgreSQL`, `Chat V2 isolated PostgreSQL` et `VAlex Worker UI smoke tests` échouent sans étapes visibles (`steps=null`). Une relance de ces cinq workflows a été acceptée mais a reproduit le même résultat.
+- Deuxième tentative sur le commit `46ca618e2e95dc6f3e734c0e38adb28171c5b5e6` : workflows `Chat V2 isolated PostgreSQL`, `VAlex Worker UI smoke tests`, `AI quota isolated PostgreSQL` et `Partner migration isolated SQL` échouent à nouveau sans étapes. Le job Worker UI `validate` échoue et son job Chromium est ignoré. La tentative `Verify` est encore en file d'attente au moment du contrôle. Les journaux du job Worker UI renvoient `BlobNotFound` ; aucune étape de test n'est donc prouvée.
+- **Conclusion de validation :** les tests de régression sont présents dans le dépôt, mais les suites n'ont pas été exécutées par ces jobs. Aucun résultat vert n'est revendiqué. Ne pas fusionner ni déployer tant que les runners GitHub ne lancent pas réellement les étapes et que les workflows requis ne passent pas.
+- Aucun paiement réel, aucune écriture ou modification Supabase, aucune migration ni publication d'Edge Function ; aucun déploiement Cloudflare et aucune fusion.
