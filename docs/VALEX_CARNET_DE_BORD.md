@@ -1534,6 +1534,8 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Connexion par compte (OAuth)** : elle n'avait déjà aucune date de fin. Le jeton technique se renouvelle tout seul.
 - **Gardé** : bouton « Révoquer » et 60 demandes par minute par connexion, pour protéger le site.
 - **Cache PWA `v131`**.
+- **Rappel d'accès inutilisé** : une clé ou une connexion sans utilisation depuis 90 jours déclenche une notification et un email (`security_connector_unused`, tâche `valex-connector-unused-reminder`, chaque jour). Un seul rappel par période. Le lien ouvre « IA & API », où la personne choisit « Garder » (`valex_connector_key_keep`, rappel repoussé de 90 jours) ou « Révoquer ». Rien n'est coupé automatiquement.
+- **Cache PWA `v132`**.
 
 ### Boutique officielle : délai 3 à 15 jours et lots clairs (1er janvier 2027)
 - **Décision de la propriétaire** : le délai annoncé passe de « 1 à 3 semaines » à « 3 à 15 jours ». Le chrono le compte comme 15 jours (360 h). Migration `20270101100000`. Sans elle, le chrono retombait sur 72 h.
