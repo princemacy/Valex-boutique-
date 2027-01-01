@@ -91,7 +91,9 @@ export function device(ua = "", hintModel = "") {
   };
 };
 
-const EVENTS = ["page", "leave", "click", "dead", "rage", "error", "api_error", "notfound"];
+const EVENTS = ["page", "leave", "click", "dead", "rage", "error", "api_error", "notfound", "blank"];
+// Une panne garde le nom générique de la page, même sans accord : sinon on ne peut pas la réparer.
+const FAILURES = ["error", "api_error", "blank"];
 // Libellés techniques : aucun email, numéro, paramètre d'URL ou jeton n'est conservé.
 export const scrub = (value) => String(value || "")
   .replace(/\S+@\S+/g, "[email]")
@@ -140,13 +142,15 @@ export function buildTrace(req, body = {}) {
     region_code: consent ? safeText(cf.regionCode, 16) : null,
     postal_code: consent ? safeText(cf.postalCode, 20) : null,
     timezone: consent ? safeText(cf.timezone, 80) : null,
+    operator: deviceAllowed ? safeText(cf.asOrganization, 80) : null,
     visitor: consent && /^s_[A-Za-z0-9-]{1,62}$/.test(body.visitor || "") ? body.visitor : null,
-    route: consent ? route(body.route) : null,
+    route: consent || FAILURES.includes(event) ? route(body.route) : null,
     item: consent && /^[A-Za-z0-9_-]{1,80}$/.test(body.item || "") ? body.item : null,
     event,
     detail: scrub(body.detail),
     duration_ms: consent ? int(body.duration_ms, 1800000) : null,
     scroll: consent ? int(body.scroll, 100) : null,
+    load_ms: consent ? int(body.load_ms, 120000) : null,
     screen: consent && /^\d{2,5}x\d{2,5}$/.test(body.screen || "") ? body.screen : null,
     lang: consent && /^[A-Za-z-]{2,12}$/.test(body.lang || "") ? body.lang : null,
     net: consent && /^[a-z0-9-]{2,8}$/.test(body.net || "") ? body.net : null,
@@ -187,7 +191,7 @@ async function save(env, sb, key, trace, auth) {
 
 // Les requêtes d'API, ressources, scanners et aperçus de liens ne sont pas des pages vues.
 const NON_PAGE_PREFIX = /^\/(?:api|auth|rest|storage|functions|rpc|media|v1)(?:\/|$)|^\/v[0-9]+\/api-docs(?:\/|$)|^\/\.well-known(?:\/|$)/i;
-const SCANNER_PATH = /^\/(?:erreur\/404(?:\/|$)|(?:config|env|settings|appsettings|openapi|swagger|actuator|metrics|graphql|phpmyadmin)(?:[./]|$)|wp-(?:admin|login|json)(?:\/|$)|\.git(?:\/|$)|\.env(?:\/|$))/i;
+const SCANNER_PATH = /^\/(?:erreur\/404(?:\/|$)|(?:config|env|settings|appsettings|openapi|swagger|actuator|metrics|graphql|phpmyadmin)(?:[./]|$)|wp-(?:admin|login|json)(?:\/|$)|\.git(?:\/|$)|\.env[^/]*(?:\/|$))/i;
 // Documents écrits pour les robots : on veut savoir lesquels les lisent.
 const ROBOT_DOCUMENT = /^\/(?:llms|llms-full|robots)\.txt$|^\/sitemap\.xml$/i;
 const NON_PAGE_EXTENSION = /\.(?:js|mjs|cjs|css|map|json|xml|txt|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf|mp[34]|webm|pdf|zip|yml|yaml|toml|lock|wasm)$/i;
