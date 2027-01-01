@@ -134,6 +134,7 @@ test("la fiche d'un lot dit combien de pièces le client reçoit", () => {
   const worker = read("site/_worker.js");
   assert.match(worker, /delivery_departments,sell_unit,units_per_pack/);
   assert.match(worker, /Si vous en achetez 2, vous recevez/);
+  assert.match(worker, /<\/b> chacune/);
 });
 
 test("la présentation de la boutique est en haut et la fiche confiance n'est jamais doublée", () => {
