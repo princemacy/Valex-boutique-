@@ -573,6 +573,44 @@ async function walletFeeQuote(operation,amountGds){
     throw new Error("Le devis de retrait est incohérent. Aucune opération n’a été lancée.");
   return {totalDebitedCents,receivedCents};
 }
+/* Faire sortir de l’argent demande une preuve : mot de passe ou code de retrait.
+   La base refuse l’opération sans elle ; cet écran ne fait que la demander. */
+async function securityStatus(){
+  const {data,error}=await window.sb.rpc('wallet_security_status');
+  if(error||!data)throw new Error('La protection du portefeuille n’a pas répondu. Réessayez dans un instant.');
+  return data;
+}
+function proofFieldHtml(status){
+  const label=status.has_password&&status.has_pin?'Mot de passe VAlex ou code de retrait':status.has_password?'Mot de passe VAlex':'Code de retrait à 6 chiffres';
+  return '<div class="fld"><label for="proof">'+label+'</label><input class="inp" id="proof" type="password" maxlength="200" autocomplete="'+(status.has_password?'current-password':'off')+'"'+(status.has_password?'':' inputmode="numeric"')+'></div><p class="hint">VAlex ne vous demandera jamais ce code par message ou par téléphone.</p>';
+}
+async function proveOperation(action,cents,target){
+  const secret=$('proof')?.value||'';
+  if(!secret)throw new Error('Entrez votre mot de passe ou votre code de retrait.');
+  const {data,error}=await window.sb.rpc('wallet_proof_create',{p_secret:secret,p_action:action,p_amount_cents:cents,p_target:target||null});
+  if(error)throw new Error('La confirmation n’a pas abouti. Réessayez.');
+  if(data?.ok)return;
+  $('proof').value='';
+  throw new Error(data?.error==='locked'?'Trop d’essais. Attendez 15 minutes.':'Mot de passe ou code incorrect.');
+}
+function setupPin(next){
+  $('st').textContent='Créer votre code de retrait';
+  $('sb').innerHTML='<p class="hint">Ce code à 6 chiffres protège votre argent : il sera demandé à chaque retrait et transfert. Ne le donnez à personne.</p><div class="fld"><label for="pin1">Code à 6 chiffres</label><input class="inp" id="pin1" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div><div class="fld"><label for="pin2">Répétez le code</label><input class="inp" id="pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div><p class="err" id="err" role="alert"></p><button class="cta" id="pin-save">Enregistrer le code</button><button class="ghost" id="cancel">Annuler</button>';
+  $('cancel').onclick=closeSheet;
+  $('pin-save').onclick=async()=>{
+    const pin=$('pin1').value;
+    if(!/^[0-9]{6}$/.test(pin))return fail('Entrez un code de 6 chiffres.');
+    if(pin!==$('pin2').value)return fail('Les deux codes ne sont pas pareils.');
+    const button=$('pin-save');button.disabled=true;
+    try{
+      const {data,error}=await window.sb.rpc('wallet_pin_set',{p_pin:pin,p_secret:null});
+      if(error)throw new Error('Le code n’a pas été enregistré. Réessayez.');
+      if(!data?.ok)throw new Error(data?.error==='weak'?'Ce code est trop facile. Évitez 123456 ou six chiffres pareils.':data?.error==='login_again'?'Par sécurité, déconnectez-vous, reconnectez-vous, puis créez le code dans les 15 minutes.':data?.error==='locked'?'Trop d’essais. Attendez 15 minutes.':'Le code n’a pas été enregistré.');
+      toast('Code de retrait enregistré.');next();
+    }catch(e){button.disabled=false;fail(e.message);}
+  };
+  openOv();
+}
 async function validate(){
   const a=Math.floor(Number($('amt').value)),isIn=mode==='in',min=isIn?S.lim.in:S.lim.out,max=isIn?Number(S.lim.max||75000):75000;
   if(!kobaraAvailable)return fail("Le service de paiement VAlex est temporairement indisponible. Aucune opération n’a été lancée.");
@@ -587,6 +625,8 @@ async function validate(){
   continueButton.disabled=true;
   continueButton.textContent="Calcul du récapitulatif…";
   try{
+    const security=isIn?null:await securityStatus();
+    if(security&&!security.has_password&&!security.has_pin)return setupPin(()=>openSheet('out'));
     const quote=await walletFeeQuote(isIn?"topup":"withdrawal",a);
     if(!isIn&&quote.totalDebitedCents/100>S.bal)
       throw new Error('Solde insuffisant : le montant débité et les frais dépassent votre solde disponible de '+fmt(S.bal)+' GDS.');
@@ -598,6 +638,7 @@ async function validate(){
       '<div class="sum"><div><span>'+(isIn?'Montant payé':'Total débité')+'</span><span>'+fmtMoney(totalDebited)+' GDS</span></div>'+
       '<div><span>Montant reçu</span><span>'+fmtMoney(received)+' GDS</span></div></div>'+
       '<div class="wallet-progress" id="payment-progress" hidden role="status" aria-live="polite"><div class="wallet-progress__ring" aria-hidden="true"></div><div><p id="payment-progress-message">Préparation de votre demande…</p><small>Temps écoulé : <b id="payment-progress-time">0 s</b></small></div></div>'+
+      (security?proofFieldHtml(security):'')+
       '<p class="err" id="err" role="alert"></p><button class="cta" id="ok">Confirmer</button><button class="ghost" id="cancel">Annuler</button>';
     $('cancel').onclick=closeSheet;
     const key=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random());
@@ -630,6 +671,7 @@ async function submit(a,tel,key){
       if(embedded)window.top.location.assign(d.payment_url);else location.href=d.payment_url;
       return;
     }
+    await proveOperation('withdrawal',a*100);
     const d=await call('/withdrawals',{method:'POST',body:JSON.stringify({amount:a,idempotency_key:key})});
     const estimatedNet=Number(d.payout_amount_gds)||a;
     const resultText=(d.status==='paid'?'Retrait confirmé. ':'Demande acceptée, confirmation finale en attente. ')+fmtMoney(estimatedNet)+' GDS net estimés vers '+MN[S.payout.method]+' ('+S.payout.phone_masked+').'+' Ne soumettez pas une deuxième demande avant la clôture de celle-ci.';
@@ -652,9 +694,12 @@ function setupPayout(){
  $('save-payout').onclick=async()=>{const tel=$('payout-tel').value.replace(/[^0-9]/g,'');if(!/^[0-9]{8}$/.test(tel))return fail('Entrez un numéro haïtien à 8 chiffres.');const btn=$('save-payout');btn.disabled=true;try{S.payout=await call('/payout',{method:'POST',body:JSON.stringify({method:pm,phone:tel})});closeSheet();toast('Numéro de retrait permanent enregistré.');openSheet('out')}catch(e){btn.disabled=false;fail(e.message)}};
  $('cancel').onclick=closeSheet;openOv();
 }
-function openTransfer(){
+async function openTransfer(){
+ let security;
+ try{security=await securityStatus();}catch(e){return toast(e.message,'error');}
+ if(!security.has_password&&!security.has_pin)return setupPin(openTransfer);
  $('st').textContent='Envoyer de l’argent VAlex';
- $('sb').innerHTML='<p class="hint">Transfert interne sans frais de passerelle. VALEX retient une commission de 3,5 % sur le montant envoyé.</p><div class="fld"><label for="to-user">Numéro VAlex ou nom d’utilisateur</label><input class="inp" id="to-user" autocomplete="off" placeholder="+(487) 1234567 ou @nom"></div><div class="fld"><label for="transfer-amt">Montant brut (GDS)</label><input class="inp" id="transfer-amt" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Minimum 1 GDS"></div><div class="sum" id="transfer-preview"></div><p class="err" id="err" role="alert"></p><button class="cta" id="transfer-go">Confirmer le transfert</button><button class="ghost" id="cancel">Annuler</button>';
+ $('sb').innerHTML='<p class="hint">Transfert interne sans frais de passerelle. VALEX retient une commission de 3,5 % sur le montant envoyé.</p><div class="fld"><label for="to-user">Numéro VAlex ou nom d’utilisateur</label><input class="inp" id="to-user" autocomplete="off" placeholder="+(487) 1234567 ou @nom"></div><div class="fld"><label for="transfer-amt">Montant brut (GDS)</label><input class="inp" id="transfer-amt" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Minimum 1 GDS"></div><div class="sum" id="transfer-preview"></div>'+proofFieldHtml(security)+'<p class="err" id="err" role="alert"></p><button class="cta" id="transfer-go">Confirmer le transfert</button><button class="ghost" id="cancel">Annuler</button>';
  const preview=()=>{const a=Math.floor(Number($('transfer-amt').value)||0),fee=Math.round(a*350)/10000,net=a-fee;$('transfer-preview').innerHTML='<div><span>Commission VALEX (3,5 %)</span><span>'+fmtMoney(fee)+' GDS</span></div><div><span>Net destinataire</span><span>'+fmtMoney(net)+' GDS</span></div><div><span>Total débité</span><span>'+fmtMoney(a)+' GDS</span></div>'};
  $('transfer-amt').oninput=preview;preview();$('cancel').onclick=closeSheet;
  const transferIntentStorageKey='valex_wallet_transfer_intent_v1';
@@ -665,8 +710,8 @@ function openTransfer(){
    try{sessionStorage.setItem(transferIntentStorageKey,JSON.stringify({ownerId,signature,key}))}catch(_){}
    return key;
  };
- $('transfer-go').onclick=async()=>{const username=$('to-user').value.trim().replace(/^@/,''),amount=Number($('transfer-amt').value);if(!username)return fail('Saisissez le numéro VAlex ou le nom d’utilisateur du destinataire.');if(!Number.isInteger(amount)||amount<1||amount>1000000)return fail('Montant autorisé : 1 à 1 000 000 GDS.');if(amount>S.bal)return fail('Solde insuffisant.');const btn=$('transfer-go');btn.disabled=true;try{const auth=await window.sb.auth.getUser();if(auth.error||!auth.data?.user?.id)throw new Error('Connectez-vous.');const signature=username.toLowerCase()+'|'+amount;const idempotencyKey=getTransferIntent(auth.data.user.id,signature);const d=await call('/transfer',{method:'POST',body:JSON.stringify({username,amount,idempotency_key:idempotencyKey})});try{const saved=JSON.parse(sessionStorage.getItem(transferIntentStorageKey)||'null');if(saved&&saved.key===idempotencyKey)sessionStorage.removeItem(transferIntentStorageKey)}catch(_){}done('Transfert effectué','Débit : '+fmtMoney(d.gross_cents/100)+' GDS · commission VAlex : '+fmtMoney(d.fee_cents/100)+' GDS · reçu : '+fmtMoney(d.net_cents/100)+' GDS.',d.transfer_id);load()}catch(e){btn.disabled=false;fail(e.message)}};
- openOv();setTimeout(()=>$('to-user').focus(),50);
+ $('transfer-go').onclick=async()=>{const username=$('to-user').value.trim().replace(/^@/,''),amount=Number($('transfer-amt').value);if(!username)return fail('Saisissez le numéro VAlex ou le nom d’utilisateur du destinataire.');if(!Number.isInteger(amount)||amount<1||amount>1000000)return fail('Montant autorisé : 1 à 1 000 000 GDS.');if(amount>S.bal)return fail('Solde insuffisant.');const btn=$('transfer-go');btn.disabled=true;try{const auth=await window.sb.auth.getUser();if(auth.error||!auth.data?.user?.id)throw new Error('Connectez-vous.');const signature=username.toLowerCase()+'|'+amount;const idempotencyKey=getTransferIntent(auth.data.user.id,signature);await proveOperation('transfer',amount*100,username);const d=await call('/transfer',{method:'POST',body:JSON.stringify({username,amount,idempotency_key:idempotencyKey})});try{const saved=JSON.parse(sessionStorage.getItem(transferIntentStorageKey)||'null');if(saved&&saved.key===idempotencyKey)sessionStorage.removeItem(transferIntentStorageKey)}catch(_){}done('Transfert effectué','Débit : '+fmtMoney(d.gross_cents/100)+' GDS · commission VAlex : '+fmtMoney(d.fee_cents/100)+' GDS · reçu : '+fmtMoney(d.net_cents/100)+' GDS.',d.transfer_id);load()}catch(e){btn.disabled=false;fail(e.message)}};
+ openOv();setTimeout(()=>$('to-user')?.focus(),50);
 }
 function openOv(){$('ov').hidden=false;document.body.style.overflow='hidden'}
 function done(t,m,ref){busy=false;$('st').textContent=t;$('sb').innerHTML=`<div class="done"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg><p>${esc(m)}</p>${ref?'<p>Référence VAlex : <b>'+esc(ref)+'</b></p>':''}</div><button class="cta" id="cancel" style="margin-top:18px">Fermer</button>`;$('cancel').onclick=closeSheet}
