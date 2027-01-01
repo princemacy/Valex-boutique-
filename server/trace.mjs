@@ -18,17 +18,16 @@ const BOTS = [
   ["preview", /facebookexternalhit|Facebot/i, "Aperçu Facebook"],
   // Les navigateurs intégrés aux applications ne sont pas automatiquement des robots.
   ["preview", /^WhatsApp\/|TelegramBot|Twitterbot|LinkedInBot|Slackbot|Discordbot/i, "Aperçu de lien"],
+  ["bot", /^(?:curl|wget|python(?:-|\/)|aiohttp|Go-http-client|node(?:-fetch)?(?:\/|$)|undici|axios|PostmanRuntime|HTTPie|Java\/|Ruby|libwww-perl|scrapy)/i, "Terminal ou script"],
   ["bot", /bot\b|crawl|spider|curl\/|wget|python-|Go-http-client|HeadlessChrome|scrapy/i, "Robot non identifié"],
 ];
 
 export function classify(ua) {
   const value = String(ua || "");
-  if (!value || value.length < 20 && !/^WhatsApp\//i.test(value)) {
-    return { actor: "suspect", actor_name: "Signature vide ou anormale" };
-  }
   for (const [actor, re, name] of BOTS) {
     if (re.test(value)) return { actor, actor_name: name };
   }
+  if (value.length < 20) return { actor: "suspect", actor_name: "Signature vide ou anormale" };
   return { actor: "human", actor_name: null };
 }
 
@@ -189,6 +188,8 @@ async function save(env, sb, key, trace, auth) {
 // Les requêtes d'API, ressources, scanners et aperçus de liens ne sont pas des pages vues.
 const NON_PAGE_PREFIX = /^\/(?:api|auth|rest|storage|functions|rpc|media|v1)(?:\/|$)|^\/v[0-9]+\/api-docs(?:\/|$)|^\/\.well-known(?:\/|$)/i;
 const SCANNER_PATH = /^\/(?:erreur\/404(?:\/|$)|(?:config|env|settings|appsettings|openapi|swagger|actuator|metrics|graphql|phpmyadmin)(?:[./]|$)|wp-(?:admin|login|json)(?:\/|$)|\.git(?:\/|$)|\.env(?:\/|$))/i;
+// Documents écrits pour les robots : on veut savoir lesquels les lisent.
+const ROBOT_DOCUMENT = /^\/(?:llms|llms-full|robots)\.txt$|^\/sitemap\.xml$/i;
 const NON_PAGE_EXTENSION = /\.(?:js|mjs|cjs|css|map|json|xml|txt|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|otf|mp[34]|webm|pdf|zip|yml|yaml|toml|lock|wasm)$/i;
 
 function isDocumentRequest(req) {
@@ -220,9 +221,9 @@ export function shouldTraceBotPage(req) {
     if (!req || req.method !== "GET") return false;
     const url = new URL(req.url);
     const path = url.pathname;
-    if (!path || path.length > 250 || NON_PAGE_PREFIX.test(path) ||
-        SCANNER_PATH.test(path) || NON_PAGE_EXTENSION.test(path) ||
-        !isDocumentRequest(req)) return false;
+    if (!path || path.length > 250 || /%7b[^/]+%7d/i.test(path) || NON_PAGE_PREFIX.test(path) ||
+        SCANNER_PATH.test(path) ||
+        NON_PAGE_EXTENSION.test(path) && !ROBOT_DOCUMENT.test(path)) return false;
     const actor = classify(req.headers.get("user-agent") || "").actor;
     return actor === "ai" || actor === "search_bot" || actor === "bot";
   } catch (_) {
@@ -271,7 +272,7 @@ async function receiveTrace(req, env, ctx, sb, key) {
   return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 }
 
-// robots connus sur les vraies navigations HTML uniquement ; les UA vides/suspects
+// robots connus, quel que soit le format demandé (beaucoup d'IA envoient */*) ; les UA vides/suspects
 // ne doivent plus gonfler artificiellement le compteur des robots.
 export function traceBotPage(req, env, ctx, sb, key) {
   if (!env.TRACK_SECRET || !ctx || !shouldTraceBotPage(req)) return;
@@ -281,7 +282,7 @@ export function traceBotPage(req, env, ctx, sb, key) {
   const normalizedHead = pathHead === "p" ? "product" : pathHead === "b" ? "shop" : pathHead;
   const trace = {
     ...buildTrace(req),
-    route: route(normalizedHead) || "home",
+    route: ROBOT_DOCUMENT.test(pathname) ? "robot_docs" : route(normalizedHead) || "home",
     event: "page",
     detail: scrub(pathname),
   };

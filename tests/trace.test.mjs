@@ -109,7 +109,7 @@ test("les sondages, API et fichiers ne deviennent pas des pages vues ni des 404"
     "/rest/v1/ai_conversations", "/auth/v1/settings", "/storage/v1/bucket",
     "/functions/v1/valex-ai", "/media/challenges/", "/v1/keys",
     "/trace.js.map", "/.well-known/openid-configuration", "/erreur/404",
-    "/llms.txt", "/v3/api-docs", "/b/%7Bslug%7D%60", "/p/%7Bidentifiant%7D%60"
+    "/notes.txt", "/v3/api-docs", "/b/%7Bslug%7D%60", "/p/%7Bidentifiant%7D%60"
   ]) {
     assert.equal(shouldTraceNotFound(request(path, HTML), NOT_FOUND), false, path);
     assert.equal(shouldTraceBotPage(request(path, { ...HTML, "user-agent": "Googlebot/2.1" })), false, path);
@@ -128,7 +128,7 @@ test("un 404 de ressource ou une signature non navigateur est ignoré", () => {
   assert.equal(shouldTraceNotFound(request("/boutique/inconnue", HTML), { status: 200 }), false);
 });
 
-test("les pages robot exigent une vraie navigation HTML et une signature connue", () => {
+test("les pages robot exigent une signature connue", () => {
   assert.equal(shouldTraceBotPage(request("/", {
     ...HTML, "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)"
   })), true);
@@ -138,9 +138,6 @@ test("les pages robot exigent une vraie navigation HTML et une signature connue"
   assert.equal(shouldTraceBotPage(request("/", { ...HTML, "user-agent": "" })), false);
   assert.equal(shouldTraceBotPage(request("/api/config", {
     ...HTML, "user-agent": "Googlebot/2.1"
-  })), false);
-  assert.equal(shouldTraceBotPage(request("/", {
-    accept: "*/*", "user-agent": "Googlebot/2.1"
   })), false);
   assert.equal(shouldTraceBotPage(request("/", {
     ...HTML, "user-agent": "WhatsApp/2.23.20"
@@ -183,4 +180,27 @@ test("le message du visiteur est lu avant la réponse (Cloudflare le ferme ensui
     assert.equal(sent[0].p.country, "HT");
     assert.equal(sent[0].p.ip, "192.0.2.10");
   } finally { globalThis.fetch = realFetch; }
+});
+
+test("IA, moteurs et scripts sont notés même sans demander du HTML, documents IA compris", () => {
+  const any = (path, ua) => shouldTraceBotPage(request(path, { accept: "*/*", "user-agent": ua }));
+  assert.equal(any("/p/robe", "Mozilla/5.0 (compatible; GPTBot/1.2)"), true);
+  assert.equal(any("/", "Googlebot/2.1"), true);
+  assert.equal(any("/", "curl/8.5.0"), true);
+  for (const doc of ["/llms.txt", "/llms-full.txt", "/robots.txt", "/sitemap.xml"]) {
+    assert.equal(any(doc, "Mozilla/5.0 (compatible; ClaudeBot/1.0)"), true, doc);
+    assert.equal(any(doc, A), false, doc);
+  }
+  for (const path of ["/styles.css", "/trace.js", "/og-image.png", "/rest/v1/x", "/api/t"]) {
+    assert.equal(any(path, "curl/8.5.0"), false, path);
+  }
+  assert.equal(any("/", A), false);
+});
+
+test("un terminal ou un script a sa propre catégorie, pas « signature anormale »", () => {
+  for (const ua of ["curl/8.5.0", "Wget/1.21", "python-requests/2.32", "Go-http-client/2.0", "node", "axios/1.7.2", "PostmanRuntime/7.39"]) {
+    assert.deepEqual(classify(ua), { actor: "bot", actor_name: "Terminal ou script" }, ua);
+  }
+  assert.equal(classify("x").actor, "suspect");
+  assert.equal(classify("Mozilla/5.0 (compatible; AhrefsBot/7.0)").actor_name, "Robot non identifié");
 });
