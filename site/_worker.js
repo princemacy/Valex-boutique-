@@ -107,17 +107,26 @@ async function contentTag(text) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
   return 'W/"' + btoa(String.fromCharCode(...digest.slice(0, 18))).replace(/[+/=]/g, "-") + '"';
 }
+// Cloudflare retire l'étiquette des pages HTML qu'il complète. La date, elle, arrive au
+// téléphone, qui la renvoie telle quelle : on la tire du contenu, elle sert d'étiquette.
+function tagDate(tag) {
+  let n = 0;
+  for (const c of tag) n = (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0;
+  return new Date(Date.UTC(2001, 0, 1) + (n % 750000000) * 1000).toUTCString();
+}
 function sameTag(req, tag) {
-  return (req.headers.get("if-none-match") || "").split(",").map((t) => t.trim()).includes(tag);
+  const tags = req.headers.get("if-none-match");
+  if (tags) return tags.split(",").map((t) => t.trim()).includes(tag);
+  return req.headers.get("if-modified-since") === tagDate(tag);
 }
 function notModified(tag) {
-  return new Response(null, { status: 304, headers: { etag: tag, "cache-control": "private, no-cache" } });
+  return new Response(null, { status: 304, headers: { etag: tag, "last-modified": tagDate(tag), "cache-control": "private, no-cache" } });
 }
 // Scripts embarqués dans le Worker : toujours vérifiés, téléchargés seulement s'ils changent.
 async function revalidatedScript(req, source, headers) {
   const tag = await contentTag(source);
   if (sameTag(req, tag)) return notModified(tag);
-  return new Response(source, { headers: { ...headers, "cache-control": "private, no-cache", etag: tag } });
+  return new Response(source, { headers: { ...headers, "cache-control": "private, no-cache", etag: tag, "last-modified": tagDate(tag) } });
 }
 
 async function secure(res) {
@@ -1639,6 +1648,7 @@ const site = {
       if (homepage.status === 200) {
         response.headers.set("cache-control", "private, no-cache");
         response.headers.set("etag", tag);
+        response.headers.set("last-modified", tagDate(tag));
       } else response.headers.set("cache-control", "no-store, max-age=0");
       return response;
     }
