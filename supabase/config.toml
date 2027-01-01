@@ -2,3 +2,6 @@ project_id = "amigpgmtbyfobbcjlave"
 
 [functions.chat-retention-cleanup]
 verify_jwt = false
+
+[functions.valex-unsubscribe]
+verify_jwt = false
