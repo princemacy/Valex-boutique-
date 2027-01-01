@@ -222,6 +222,13 @@ function flashSaved(sel,l){const b=$(sel);if(!b)return;const o=b.innerHTML;b.inn
 /* Toute erreur Supabase remonte à l'écran. Rien n'échoue en
    silence : c'est la règle la plus utile quand on débogue
    depuis un téléphone. */
+/* Mauvais code : le serveur garde l'essai en mémoire et répond par un mot. */
+function receiptKeyMessage(error,data){
+  const word=String((typeof error==='string'?error:error&&error.message)||data||'');
+  if(/code_bloque/.test(word))return 'Trop de mauvais codes. Attendez une heure, puis demandez le bon code au client.';
+  if(/code_incorrect/.test(word))return 'Code incorrect. Demandez au client le code de sa commande.';
+  return '';
+}
 function fail(err,ctx){
   const id='VX-'+Math.random().toString(36).slice(2,6).toUpperCase();
   try{
@@ -4996,7 +5003,7 @@ Object.assign(V,{
         if(!await ask({title:'Refuser cette commande ?',body:'<p>Le stock est remis en vente et le client est prévenu dans son suivi.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" placeholder="Article plus disponible…"></div>',ok:'Refuser',danger:true}))return;
         note=($('#cR')||{}).value; }
       if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
-      const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
+      const {data:orderReply,error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note}); const keyReply=receiptKeyMessage(error,orderReply); if(keyReply)return toast(keyReply,'error');
       if(error)return fail(error,'Commande');
       toast('Commande mise à jour.'); this.orders();
     });
@@ -7657,7 +7664,7 @@ V.orders=async function(){
       if(!await ask({title:'Refuser cette commande ?',body:'<p>Le stock est remis en vente et le client voit la raison dans son suivi.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" placeholder="Article plus disponible…"></div>',ok:'Refuser',danger:true}))return;
       note=($('#cR')||{}).value; }
     if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
-    const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
+    const {data:orderReply,error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note}); const keyReply=receiptKeyMessage(error,orderReply); if(keyReply)return toast(keyReply,'error');
     if(error)return fail(error,'Commande');
     toast('Commande mise à jour.'); go('#/commandes?t='+({confirm:'confirmed',ship:'shipped',deliver:'delivered',cancel:'cancelled'}[a]||t));
   });
@@ -9447,7 +9454,7 @@ V.orders=async function(){
     if(a==='deliver'){ if(!await ask({title:'Code de réception',body:'<p>Demandez au client son code à 6 chiffres, une fois l\'article remis.</p><div class="field" style="margin:10px 0 0"><input type="text" id="dC" inputmode="numeric" maxlength="6" placeholder="000000" style="font-size:22px;letter-spacing:6px;text-align:center"></div>',ok:'Valider'}))return; code=($('#dC')||{}).value; }
     if(a==='cancel'){ if(!await ask({title:'Annuler cette commande ?',body:'<p>Le stock est remis en vente et le client voit la raison. Annuler souvent fait baisser votre titre de vendeur.</p><div class="field" style="margin:10px 0 0"><label for="cR">Raison</label><input type="text" id="cR" placeholder="Article plus disponible…"></div>',ok:'Annuler la commande',danger:true}))return; note=($('#cR')||{}).value; }
     if(a==='paid'&&!await ask({title:'Paiement bien reçu ?',body:'<p>Vérifiez sur votre téléphone que le transfert est arrivé avant de confirmer.</p>',ok:'Oui, reçu'}))return;
-    const {error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note});
+    const {data:orderReply,error}=await sb.rpc('order_action',{p_order:b.dataset.o,p_action:a,p_code:code,p_note:note}); const keyReply=receiptKeyMessage(error,orderReply); if(keyReply)return toast(keyReply,'error');
     if(error)return fail(error,'Commande');
     toast('Commande mise à jour.'); go('#/commandes?t='+({ship:'shipped',deliver:'delivered',cancel:'cancelled'}[a]||t));
   });
