@@ -338,3 +338,9 @@ test("product integrations exclude private account, customer and finance fields"
   assert.doesNotMatch(lookup, /shop:\{[^}]*owner_id/);
   assert.doesNotMatch(lookup, /customer|wallet|bank_account|withdrawal|buyer_email|buyer_phone/i);
 });
+
+test("une clé du connecteur est créée sans limite de durée", () => {
+  assert.match(dashboard, /request\("\/v1\/keys", "POST", \{[^}]*expires_in_days: null \}\)/);
+  assert.doesNotMatch(dashboard, /"90 jours"|"180 jours"|expiry\.value/);
+  assert.match(dashboard, /sans limite de durée, jusqu’à ce que vous la révoquiez/);
+});

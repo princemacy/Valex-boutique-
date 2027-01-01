@@ -31,7 +31,7 @@ test("the updated push module is loaded after the PWA cache is versioned", () =>
   const sw = read("site/sw.js");
   assert.match(html, /modules-tardifs\.js/);
   assert.match(read("site/modules-tardifs.js"), /push\.js\?v=20261214-subscription-recovery1/);
-  assert.match(sw, /valex-static-v130/);
+  assert.match(sw, /valex-static-v131/);
   assert.match(sw, /push\.js\?v=20261214-subscription-recovery1/);
   assert.match(sw, /"\/device-id\.mjs"/);
 });
