@@ -127,4 +127,5 @@ test("« 3 à 15 jours » existe dans le site et vaut 15 jours dans le chrono", 
 
 test("un produit vendu par lot affiche son contenu sans erreur", () => {
   assert.match(read("site/index.html"), /const UNITS=\{[^}]*lot:'Par lot'/);
+  assert.match(read("site/index.html"), /!UNITS\[pr\.sell_unit\]/);
 });

@@ -9366,7 +9366,7 @@ function sellUnitHTML(d){
 document.addEventListener('change',e=>{ if(e.target&&e.target.id==='pU'){ const w=$('#pNw'); if(w)w.hidden=e.target.value==='piece'; const n=$('#pN'); if(n&&e.target.value==='douzaine'&&!n.value)n.value=12; } });
 (function(){ const _p=V.product; V.product=async function(id){ await _p.apply(this,arguments);
   const pid=String(id||'').split('?')[0]; const {data:pr}=await sb.from('products').select('sell_unit,units_per_pack,base_price_cents').eq('id',pid).maybeSingle();
-  if(!pr||!pr.sell_unit||pr.sell_unit==='piece'||!pr.units_per_pack)return; const c=$('#view .dchips'); if(!c)return;
+  if(!pr||!pr.sell_unit||pr.sell_unit==='piece'||!UNITS[pr.sell_unit]||!pr.units_per_pack)return; const c=$('#view .dchips'); if(!c)return;
   c.insertAdjacentHTML('afterbegin','<span class="dchip ok">'+ico('box',2)+UNITS[pr.sell_unit].replace('Par ','')+' de '+pr.units_per_pack+' · '+gds(Math.round((pr.base_price_cents||0)/pr.units_per_pack))+' l\'unité</span>'); }; })();
 
 
