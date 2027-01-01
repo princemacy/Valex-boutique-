@@ -65,7 +65,7 @@ test("buyer wallet shows MonCash and NatCash for top-ups and marks other methods
   assert.match(wallet, /<span>PayPal<\/span><small>Bientôt<\/small>/);
   assert.match(wallet, /<span>Google Pay<\/span><small>Bientôt<\/small>/);
   assert.match(wallet, /wallet-payment-option--soon" disabled aria-disabled="true"/);
-  assert.match(walletHtml, /buyer-wallet\.js\?v=20270101-preuve1/);
+  assert.match(walletHtml, /buyer-wallet\.js\?v=20270101-visage1/);
 });
 
 test("card wallet top-ups remain disabled until Kobara merchant authorization exists", () => {
@@ -211,7 +211,7 @@ test("uncertain wallet top-ups remain recoverable until a signed provider event"
   assert.match(wallet,/id="pending-resume"/);
   assert.match(wallet,/topup_id:b\.topup_id/);
   assert.match(wallet,/topup_id:pending\.id/);
-  assert.match(walletHtml,/buyer-wallet\.js\?v=20270101-preuve1/);
+  assert.match(walletHtml,/buyer-wallet\.js\?v=20270101-visage1/);
 });
 test("receipt and checkout modules are in the new PWA and Cloudflare Worker cache", () => {
   assert.match(sw, /valex-static-v128/);

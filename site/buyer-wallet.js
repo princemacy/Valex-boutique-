@@ -580,13 +580,53 @@ async function securityStatus(){
   if(error||!data)throw new Error('La protection du portefeuille n’a pas répondu. Réessayez dans un instant.');
   return data;
 }
+/* Visage ou empreinte : le téléphone vérifie lui-même et signe ce montant précis. */
+const bioKey='valex_wallet_bio';
+const bioHere=()=>{try{return localStorage.getItem(bioKey)==='1'}catch(_){return false}};
+const bioMark=on=>{try{on?localStorage.setItem(bioKey,'1'):localStorage.removeItem(bioKey)}catch(_){}};
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+let bioSupported=false;
+if(window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable)PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(ok=>{bioSupported=ok},()=>{});
+async function passkeyCall(body){
+  const {data,error}=await window.sb.functions.invoke('valex-passkey',{body});
+  if(error||!data)throw new Error('La vérification par visage ou empreinte ne répond pas. Utilisez votre code.');
+  return data;
+}
+const bioCancelled=e=>['NotAllowedError','AbortError'].includes(e?.name)?new Error('Vérification annulée.'):e;
+async function enableBio(secret){
+  const o=await passkeyCall({action:'register_options',secret});
+  if(!o.ok)throw new Error(o.error==='locked'?'Trop d’essais. Attendez 15 minutes.':o.error==='too_many'?'Cinq téléphones sont déjà enregistrés.':'Mot de passe ou code incorrect.');
+  let c;
+  try{c=await navigator.credentials.create({publicKey:{challenge:unb64u(o.challenge),rp:{id:o.rp_id,name:'VAlex'},user:{id:unb64u(o.user_id),name:o.name,displayName:o.name},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},excludeCredentials:(o.exclude||[]).map(id=>({type:'public-key',id:unb64u(id)})),attestation:'none',timeout:60000}});}
+  catch(e){if(e?.name==='InvalidStateError'){bioMark(true);return;}throw bioCancelled(e);}
+  const x=c.response,done=await passkeyCall({action:'register_verify',label:navigator.userAgentData?.platform||'',credential:{id:b64u(c.rawId),clientDataJSON:b64u(x.clientDataJSON),authenticatorData:b64u(x.getAuthenticatorData()),publicKey:b64u(x.getPublicKey()),alg:x.getPublicKeyAlgorithm()}});
+  if(!done.ok)throw new Error('Le téléphone n’a pas pu être enregistré. Réessayez.');
+  bioMark(true);
+}
+async function proveWithBio(action,cents,target){
+  const o=await passkeyCall({action:'proof_options',operation:action,amount_cents:cents,target:target||null});
+  if(!o.ok){bioMark(false);throw new Error('Ce téléphone n’est plus enregistré. Utilisez votre code.');}
+  let c;
+  try{c=await navigator.credentials.get({publicKey:{challenge:unb64u(o.challenge),rpId:o.rp_id,allowCredentials:o.allow.map(id=>({type:'public-key',id:unb64u(id),transports:['internal']})),userVerification:'required',timeout:60000}});}
+  catch(e){throw bioCancelled(e);}
+  const x=c.response,done=await passkeyCall({action:'proof_verify',credential:{id:b64u(c.rawId),clientDataJSON:b64u(x.clientDataJSON),authenticatorData:b64u(x.authenticatorData),signature:b64u(x.signature)}});
+  if(!done.ok)throw new Error(done.error==='expired'?'La demande a expiré. Recommencez.':'Le téléphone n’a pas été reconnu. Utilisez votre code.');
+}
 function proofFieldHtml(status){
   const label=status.has_password&&status.has_pin?'Mot de passe VAlex ou code de retrait':status.has_password?'Mot de passe VAlex':'Code de retrait à 6 chiffres';
-  return '<div class="fld"><label for="proof">'+label+'</label><input class="inp" id="proof" type="password" maxlength="200" autocomplete="'+(status.has_password?'current-password':'off')+'"'+(status.has_password?'':' inputmode="numeric"')+'></div><p class="hint">VAlex ne vous demandera jamais ce code par message ou par téléphone.</p>';
+  const field='<div class="fld"><label for="proof">'+label+'</label><input class="inp" id="proof" type="password" maxlength="200" autocomplete="'+(status.has_password?'current-password':'off')+'"'+(status.has_password?'':' inputmode="numeric"')+'></div>';
+  const bio=bioSupported&&status.passkeys&&bioHere();
+  return (bio?'<p class="hint" id="bio-on">Votre téléphone vous demandera votre visage ou votre empreinte.</p><details><summary class="hint">Utiliser mon code à la place</summary>'+field+'</details>':
+    field+(bioSupported?'<label class="hint" style="display:flex;gap:10px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="bio-enable" style="width:20px;height:20px;flex:none"> La prochaine fois, utiliser mon visage ou mon empreinte sur ce téléphone</label>':''))+
+    '<p class="hint">VAlex ne vous demandera jamais votre code par message ou par téléphone.</p>';
 }
 async function proveOperation(action,cents,target){
   const secret=$('proof')?.value||'';
+  if(!secret&&$('bio-on'))return proveWithBio(action,cents,target);
   if(!secret)throw new Error('Entrez votre mot de passe ou votre code de retrait.');
+  // L’activation échouée ne bloque pas le retrait : le code suffit.
+  if($('bio-enable')?.checked){try{await enableBio(secret);toast('Visage ou empreinte activé.');}catch(e){if(/incorrect|essais/.test(e.message)){$('proof').value='';throw e;}toast(e.message,'error');}}
   const {data,error}=await window.sb.rpc('wallet_proof_create',{p_secret:secret,p_action:action,p_amount_cents:cents,p_target:target||null});
   if(error)throw new Error('La confirmation n’a pas abouti. Réessayez.');
   if(data?.ok)return;
