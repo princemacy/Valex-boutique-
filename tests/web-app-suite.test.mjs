@@ -85,7 +85,7 @@ test("les manifestes sont servis avec le type MIME PWA et les assets d’install
   assert.match(worker, /\.webmanifest/);
   assert.doesNotMatch(worker, /application\/vnd\.android\.package-archive/);
   assert.doesNotMatch(worker, /(?:valex-android-test|ambassadeur-valex-android-test|commandes-valex-android-test|gestion-valex-android-test)\.apk/);
-  assert.match(sw, /valex-static-v129/);
+  assert.match(sw, /valex-static-v130/);
   assert.match(sw, /app-install\.css\?v=20261229-pwa-suite1/);
   assert.match(sw, /app-install\.js\?v=20261229-pwa-suite1/);
   for (const asset of [

@@ -14,7 +14,12 @@
     '': 'home', accueil: 'home', catalogue: 'catalogue', recherche: 'search',
     boutique: 'shop', boutiques: 'shop', b: 'shop', produit: 'product', produits: 'product', p: 'product',
     compte: 'account', panier: 'cart', commandes: 'orders', portefeuille: 'wallet', abonnement: 'subscription',
-    partenaire: 'partner', assistant: 'assistant', favoris: 'favorites', videos: 'video', decouvrir: 'discover'
+    partenaire: 'partner', assistant: 'assistant', favoris: 'favorites', videos: 'video', decouvrir: 'discover',
+    // Mêmes noms que trace.js : sans eux, la commande et le paiement étaient comptés comme « autre ».
+    rayon: 'catalogue', categories: 'catalogue', explorer: 'discover', commander: 'checkout',
+    paiement: 'payment', payer: 'payment', merci: 'order_done', commande: 'order_view', 'mes-commandes': 'orders',
+    messages: 'messages', 'devenir-vendeur': 'become_seller', assistance: 'support', aide: 'help',
+    adresses: 'addresses', 'tableau-de-bord': 'seller_dashboard', 'ma-boutique': 'seller_dashboard'
   };
   function readChoice() {
     try { return localStorage.getItem(CONSENT_KEY); } catch (_) { return null; }

@@ -25,7 +25,8 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://amigpgmtbyfobbcjlave.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="/app.css?v=20261227-catalog-sort-filter1">
 <link rel="stylesheet" href="/valex-pro-public.css?v=20261230-wallet-checkout1">
 <link rel="stylesheet" href="/account-messaging.css?v=20261229-auth-send1"><link rel="stylesheet" href="/partner-dashboard.css?v=20261225-breathing1">
@@ -89,7 +90,6 @@
 <script src="/session-restore.js?v=20261222-reprise1"></script>
 <script src="/publication-2-etapes.js?v=20270101-frais1"></script>
 <script src="/sentry-monitor.js?v=20261209-privacy"></script>
-<script src="https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
 <script src="/android-app-entry.js?v=20261229-route-restore1"></script>
 <script>
@@ -1553,7 +1553,7 @@ function adErrorText(err){
 /* ---------- Assistance : libelles et attente du module ---------- */
 const SUPPORT_CATS=[['account','Compte'],['order','Commande'],['payment','Paiement'],['delivery','Livraison'],['ad','Publicité'],['other','Autre']];
 async function supportModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexSupport)return window.VAlexSupport;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -8222,7 +8222,7 @@ async function startChat(draft){
 }
 
 async function notifModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexNotifications)return window.VAlexNotifications;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -9493,7 +9493,7 @@ V.orders=async function(){
    --------------------------------------------------------- */
 (function(){
 async function ordersModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexOrders)return window.VAlexOrders;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -9722,7 +9722,7 @@ V.orders=async function(){
    --------------------------------------------------------- */
 (function(){
 async function qgModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexQG)return window.VAlexQG;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -9932,7 +9932,7 @@ V.account=async function(){
    --------------------------------------------------------- */
 (function(){
 async function financeModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexFinance)return window.VAlexFinance;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -10094,7 +10094,7 @@ V.finances=async function(){
    explicite et deplacet de l'argent reel. Aucune action automatique.
    --------------------------------------------------------- */
 async function refundsModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexRefunds)return window.VAlexRefunds;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -10361,7 +10361,7 @@ V.myRefunds=async function(){
    --------------------------------------------------------- */
 (function(){
 async function moderationModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexModeration)return window.VAlexModeration;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -10501,7 +10501,7 @@ V.moderation=async function(){
    --------------------------------------------------------- */
 (function(){
 async function supportStaffModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexSupportStaff)return window.VAlexSupportStaff;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -10707,7 +10707,7 @@ V.supportStaff=async function(){
    --------------------------------------------------------- */
 (function(){
 async function adModerationModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexAdModeration)return window.VAlexAdModeration;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -10849,7 +10849,7 @@ V.adModeration=async function(){
    --------------------------------------------------------- */
 (function(){
 async function disputeModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexDisputes)return window.VAlexDisputes;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -11010,7 +11010,7 @@ V.disputes=async function(){
    --------------------------------------------------------- */
 (function(){
 async function npfModule(){
-  for(let i=0;i<20;i++){
+  for(let i=0;i<240;i++){
     if(window.VAlexNotificationPrefs)return window.VAlexNotificationPrefs;
     await new Promise(r=>setTimeout(r,50));
   }
@@ -11841,7 +11841,8 @@ async function start(){
   }
 
   // Le shell ne doit jamais attendre le catalogue ou une session lente pour s'afficher.
-  await new Promise(r=>setTimeout(r,Math.max(0,1100-(Date.now()-t0))));
+  // Le logo reste 1,1 s au plus depuis l'ouverture : sur un réseau lent, il a déjà été vu assez longtemps.
+  await new Promise(r=>setTimeout(r,Math.max(0,1100-performance.now())));
   $('#boot').classList.add('hidden');
   $('#shell').classList.remove('hidden');
   $('#tabbar').classList.remove('hidden');
@@ -12533,34 +12534,16 @@ window.VAlexVideoApp = Object.freeze({
 
 })();
 </script>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="/video-upload.js?v=20261228-upload-recovery1" defer></script>
 <script src="/loading-animations.js?v=20261226-skeleton-flow1" defer></script>
 <script src="/valex-pro-public.js?v=20261230-wallet-checkout1" defer></script>
 <script type="module" src="/ads.js?v=20261224-rotor"></script>
-<script type="module" src="/notifications.js"></script>
-<script type="module" src="/orders.js"></script>
-<script type="module" src="/qg.js"></script>
-<script type="module" src="/ai-supervision.js?v=20261206-qg-provider-check"></script>
-<script type="module" src="/finance.js"></script>
-<script type="module" src="/refunds.js"></script>
-<script type="module" src="/moderation.js"></script>
-<script type="module" src="/support-staff.js"></script>
-<script type="module" src="/ad-moderation.js"></script>
-<script type="module" src="/disputes.js"></script>
-<script type="module" src="/notification-prefs.js?v=20261219-email-preferences1"></script>
+<script type="module" src="/modules-tardifs.js?v=20270101-1"></script>
 <script type="module" src="/locale.js?v=20261231-seller-kreyol1"></script>
-<script type="module" src="/account-programs.js?v=20261226-access-manager1"></script>
-<script type="module" src="/account-security.js?v=20261207-fix1"></script>
-<script type="module" src="/account-wallet.js?v=20261219-two-balances"></script>
-<script type="module" src="/partner-dashboard.js?v=20261219-session-guard1"></script>
-<script type="module" src="/support.js"></script>
-<script type="module" src="/agent.js?v=20261224-clavier"></script>
-<script type="module" src="/shop-create-validation.js?v=20261231-shop-errors2"></script>
 
 <script type="module" src="/pwa.js?v=20261220-install-dismiss1"></script>
-<script type="module" src="/push.js?v=20261214-subscription-recovery1"></script>
-<script type="module" src="/va-pro-buyer-dashboard.js"></script>
-<script type="module" src="/firebase-analytics.js?v=20261227-suivi1"></script>
+<script type="module" src="/firebase-analytics.js?v=20270101-commande1"></script>
 
  <script src="/navigation-haitienne.js?v=20261211-1" defer></script>
 <script src="/chat-viewport.js?v=20261224-chat-keyboard2" defer></script>

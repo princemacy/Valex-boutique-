@@ -1490,3 +1490,38 @@ Branche `feat/boutique-officielle-import-20261231`. Rien n'est appliqué à Supa
 
 - **Panne :** l'audit npm refusait `ws` 8.23.1, apporté par `wrangler` (outil de publication, absent du site). Les contrôles suivants ne tournaient donc plus.
 - **Correction :** `overrides` impose `ws` 8.23.4 dans `package.json`. À retirer quand `wrangler` apportera lui-même une version corrigée.
+
+## Administration et QG — travaux du 31 décembre 2026 et du 1er janvier 2027
+
+Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail interne du plan n'est pas recopié ici : ce dépôt est public.
+
+### Lot 1 — urgences (fini, PR #511)
+- Publicités examinées automatiquement, trois publicités remboursées une seule fois, fausse alerte sur VX-1066 corrigée.
+- Historique des tâches automatiques : 7 jours gardés.
+
+### Lot 2 — argent et journal (en cours, PR #513 à #516)
+- **Codes de secours du QG** : ils ne marchaient pas (le tiret était compté à l'enregistrement, pas à la vérification). Corrigé.
+- **Preuve avant toute sortie d'argent** : mot de passe ou code du portefeuille, puis visage ou empreinte (`valex-passkey`). Le déclencheur `require_wallet_proof` refuse tout retrait ou transfert sans preuve. Personne ne peut retirer d'argent depuis l'administration.
+- **Vérifié en réel** : le 1er janvier 2027, un retrait de 200 HTG vers NatCash confirmé par le prestataire en 8 secondes.
+- **Code de réception** : les essais ratés sont vraiment comptés (le compteur était annulé avec l'erreur).
+- **Journal unique** : `private.journal`, non modifiable, lu dans le QG avec double vérification.
+- **Reste** : appareils enregistrés et leur retrait, bouton « Ce n'est pas moi », plafond de retraits par heure pour tout le site, attente de 24 h après un changement de mot de passe ou de numéro, gel du site, refus des mots de passe déjà connus, limite d'essais du code en point relais.
+
+### Lot 3 — visiteurs (en cours, PR #517 à #519 et suivante)
+- **Deux pannes de mesure** : `/api/t` lisait le message après la réponse (Cloudflare l'avait déjà fermé), et la clé `TRACK_SECRET` avait disparu. Aucune visite humaine n'était donc détaillée avant le 1er janvier 2027.
+- **Cause des clés perdues** : le 30 décembre à 21:04 UTC, une version « preflight » envoyée par l'API Cloudflare sans les liaisons existantes a effacé toutes les clés du Worker. **Règle : ne jamais envoyer une version du Worker par l'API sans reprendre toutes ses liaisons (`inherit`), même sans la déployer.**
+- **Essais automatiques** : les tests GitHub comptaient comme des clients (35 visites le 31 décembre). `private.is_automated_request()` les refuse ; l'historique est classé `visit_test`.
+- **Commande et paiement** : `firebase-analytics.js` rangeait `#/commander`, `#/paiement` et `#/merci` dans « other ». Les chiffres « 0 commande ouverte » d'avant le 1er janvier 2027 ne prouvent rien.
+- **QG** : adresse IP, opérateur, temps moyen, pages lentes ou blanches, onglet Semaine et résumé du lundi.
+- **Alertes** : mesure muette (`visit_measure_silent`) et même panne chez 3 personnes en une heure (`site_failure_shared`).
+- **IP** : effacée après 30 jours, 90 jours pour une visite suspecte ou un robot inconnu.
+- **Reste** : abandon de l'inscription, question courte aux visiteurs, carte des clics, robot de contrôle, blocage d'une IA depuis le QG.
+
+### Vitesse (1er janvier 2027)
+- **Constat réel** : 4 à 44 secondes avant l'affichage chez des visiteurs en 3G en Haïti.
+- **Page gardée par le téléphone** : `/` et les scripts servis par le Worker ont une étiquette (`etag`) et répondent 304 si rien n'a changé. Une réponse 304 ne renvoie jamais de CSP, pour garder le nonce de la page gardée.
+- **`modules-tardifs.js`** : les modules de compte, de vente et d'administration se chargent après la page publique, ou tout de suite si l'adresse en a besoin. Ajouter un nouveau module de ce genre dans cette liste, pas dans `index.html`.
+- **Cache PWA `v130`** : vérifie les fichiers sans les retélécharger, trois à la fois.
+- **Chargeur Sentry retiré** : la CSP bloquait son programme, il ne remontait rien. Les pannes arrivent par `trace.js`.
+- **Mesure sur 3G simulée** : page visible en 9,1 s au lieu de 10,2 s à la première visite, et en 2,4 s au lieu de 7,5 s ensuite. Une nouvelle visite télécharge 0 à 6 Ko au lieu de 250 Ko.
+- **Reste** : `index.html` pèse 937 Ko (250 Ko compressés) ; c'est le premier frein de la première visite.
