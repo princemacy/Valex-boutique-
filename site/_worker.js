@@ -1203,7 +1203,8 @@ const site = {
     }
     if (u.pathname === "/api/firebase-config") {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { "allow": "GET, HEAD" } });
-      if (!env.FIREBASE_WEB_API_KEY) return new Response(req.method === "HEAD" ? null : JSON.stringify({ error: "Firebase config unavailable" }), { status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+      // Statistiques Google facultatives : sans clé, on répond « rien à charger », pas une panne.
+      if (!env.FIREBASE_WEB_API_KEY) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
       return new Response(req.method === "HEAD" ? null : JSON.stringify({ ...FIREBASE_WEB_CONFIG, apiKey: env.FIREBASE_WEB_API_KEY }), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" } });
     }
 

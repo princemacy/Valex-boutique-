@@ -1525,3 +1525,5 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Chargeur Sentry retiré** : la CSP bloquait son programme, il ne remontait rien. Les pannes arrivent par `trace.js`.
 - **Mesure sur 3G simulée** : page visible en 9,1 s au lieu de 10,2 s à la première visite, et en 2,4 s au lieu de 7,5 s ensuite. Une nouvelle visite télécharge 0 à 6 Ko au lieu de 250 Ko.
 - **Reste** : `index.html` pèse 937 Ko (250 Ko compressés) ; c'est le premier frein de la première visite.
+- **Statistiques Google (Firebase)** : arrêtées depuis la perte de la clé `FIREBASE_WEB_API_KEY`. Notre mesure les remplace. Sans clé, `/api/firebase-config` répond 204 au lieu d'une erreur 503. Les remettre est une décision de la propriétaire : environ 50 Ko de plus par visiteur d'accord.
+- **Autres clés perdues le 30 décembre** : `Cantrust_api_key`, `Groq_api_key`, `Tokenroute_api_key`. Le code actuel du Worker ne les lit pas.
