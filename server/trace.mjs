@@ -252,17 +252,22 @@ export function handleTrace(req, env, ctx, sb, key) {
   if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   if (!env.TRACK_SECRET || !ctx) return new Response(null, { status: 503 });
   if (!sameOriginTelemetry(req, url.origin)) return new Response(null, { status: 403 });
-  ctx.waitUntil((async () => {
-    try {
-      const raw = await req.text();
-      if (raw.length > 4000) return;
-      const body = JSON.parse(raw);
+  return receiveTrace(req, env, ctx, sb, key);
+}
+
+// Le corps doit être lu AVANT la réponse : Cloudflare ferme la requête dès que la
+// réponse part. Seule l'écriture en base continue ensuite en arrière-plan.
+async function receiveTrace(req, env, ctx, sb, key) {
+  try {
+    const raw = await req.text();
+    if (raw.length <= 4000) {
       const auth = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-      await save(env, sb, key, buildTrace(req, body), auth || undefined);
-    } catch (_) {
-      console.warn("VAlex trace payload rejected");
+      const trace = buildTrace(req, JSON.parse(raw));
+      ctx.waitUntil(save(env, sb, key, trace, auth || undefined).catch(() => {}));
     }
-  })().catch(() => {}));
+  } catch (_) {
+    console.warn("VAlex trace payload rejected");
+  }
   return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 }
 
