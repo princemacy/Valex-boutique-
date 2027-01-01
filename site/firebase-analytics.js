@@ -196,6 +196,7 @@
     initPromise = (async () => {
       try {
         const res = await fetch('/api/firebase-config', { credentials: 'same-origin', cache: 'no-store' });
+        if (res.status === 204) return null;
         if (!res.ok) throw new Error('Firebase config HTTP ' + res.status);
         const cfg = await res.json();
         if (!cfg || cfg.projectId !== 'valex-57ae7' || cfg.measurementId !== 'G-E5BSP4FWDZ') throw new Error('Firebase config validation failed');
