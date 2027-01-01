@@ -17,7 +17,7 @@ const MODULES = [
   "/account-programs.js?v=20261226-access-manager1",
   "/account-security.js?v=20261207-fix1",
   "/account-wallet.js?v=20261219-two-balances",
-  "/partner-dashboard.js?v=20270101-sans-duree1",
+  "/partner-dashboard.js?v=20270102-rappel-cle1",
   "/support.js",
   "/agent.js?v=20261224-clavier",
   "/shop-create-validation.js?v=20261231-shop-errors2",
