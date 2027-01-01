@@ -337,7 +337,7 @@ const PROFILES={
 const RAYON_ICON={mode:'shirt',chaussures:'shoe',sacs:'bag',tech:'phone',beaute:'spark',maison:'house',bebe:'baby',autre:'dots'};
 const CONDITIONS=["Neuf avec étiquette","Neuf sans étiquette","Comme neuf","Très bon état","Bon état","Usé"];
 const SIZES=["XS","S","M","L","XL","XXL","3XL","Taille unique"];
-const DELAYS=['24h','48h','2 à 3 jours','3 à 5 jours','1 à 3 semaines','Sur rendez-vous'];
+const DELAYS=['24h','48h','2 à 3 jours','3 à 5 jours','3 à 15 jours','1 à 3 semaines','Sur rendez-vous'];
 
 /* ==========================================================
    4. ÉTAT
@@ -9357,7 +9357,7 @@ setInterval(()=>{if(shouldAskLocationPrompt())locPrompt();},3000);
       ()=>toast('Position refusée : autorisez la localisation pour VAlex dans votre téléphone.'),{enableHighAccuracy:true,timeout:15000}); }; },0); return r; }; })();
 
 /* Vente par caisse, carton, paquet… */
-const UNITS={piece:'À la pièce',caisse:'Par caisse',carton:'Par carton',paquet:'Par paquet',sac:'Par sac',douzaine:'Par douzaine'};
+const UNITS={piece:'À la pièce',caisse:'Par caisse',carton:'Par carton',paquet:'Par paquet',sac:'Par sac',douzaine:'Par douzaine',lot:'Par lot'};
 function sellUnitHTML(d){
   return '<div class="row2" style="margin-top:16px"><div class="field"><label for="pU">Vendu</label><select id="pU">'+Object.entries(UNITS).map(([k,l])=>'<option value="'+k+'"'+((d.sellUnit||'piece')===k?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
     '<div class="field" id="pNw"'+((d.sellUnit||'piece')==='piece'?' hidden':'')+'><label for="pN">Unités dans une '+esc(((d.sellUnit||'caisse')==='douzaine'?'douzaine':(d.sellUnit||'caisse')))+'</label><input type="number" id="pN" min="2" step="1" inputmode="numeric" value="'+esc(d.perPack||'')+'" placeholder="24"><div class="hint">Le prix indiqué plus haut est celui de la '+esc(d.sellUnit&&d.sellUnit!=='piece'?d.sellUnit:'caisse')+' entière.</div></div></div>'+
@@ -9366,7 +9366,7 @@ function sellUnitHTML(d){
 document.addEventListener('change',e=>{ if(e.target&&e.target.id==='pU'){ const w=$('#pNw'); if(w)w.hidden=e.target.value==='piece'; const n=$('#pN'); if(n&&e.target.value==='douzaine'&&!n.value)n.value=12; } });
 (function(){ const _p=V.product; V.product=async function(id){ await _p.apply(this,arguments);
   const pid=String(id||'').split('?')[0]; const {data:pr}=await sb.from('products').select('sell_unit,units_per_pack,base_price_cents').eq('id',pid).maybeSingle();
-  if(!pr||!pr.sell_unit||pr.sell_unit==='piece'||!pr.units_per_pack)return; const c=$('#view .dchips'); if(!c)return;
+  if(!pr||!pr.sell_unit||pr.sell_unit==='piece'||!UNITS[pr.sell_unit]||!pr.units_per_pack)return; const c=$('#view .dchips'); if(!c)return;
   c.insertAdjacentHTML('afterbegin','<span class="dchip ok">'+ico('box',2)+UNITS[pr.sell_unit].replace('Par ','')+' de '+pr.units_per_pack+' · '+gds(Math.round((pr.base_price_cents||0)/pr.units_per_pack))+' l\'unité</span>'); }; })();
 
 
