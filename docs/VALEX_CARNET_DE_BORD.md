@@ -1460,3 +1460,15 @@ Cette note remplace les limites d'activation indiquées dans la note de portage 
 - **Supprimé de l'interface :** parrainage, codes partenaires, partenaire vendeur à 5 %, bloc parrainage du QG. Les tables Supabase ne sont pas touchées.
 - **Repris de `corrections-audit` (affichage seulement) :** remboursements, publicités de l'équipe, modération, préférences de notifications, fiche produit en triple, gratuité au 31 janvier 2027. Le paiement et la migration SQL n'ont pas été repris.
 - **Langue :** tableau de bord vendeur, menu et Compte traduits en kreyòl.
+
+## 31 décembre 2026 (nuit) — boutique officielle VAlex et produits importés (branche, non publiée)
+
+Branche `feat/boutique-officielle-import-20261231`. Rien n'est appliqué à Supabase ni publié.
+
+- **Panne trouvée :** l'écran Livraison propose un tarif pour les autres départements, mais la contrainte `shop_delivery_no_department_grid` refusait l'enregistrement. Elle est remplacée par un contrôle des 10 départements. Le vendeur peut aussi régler un prix pour chacun.
+- **Chrono :** il suit le délai annoncé par la boutique (« 1 à 3 semaines » = 21 jours). « Sur rendez-vous » garde la durée générale de 72 h.
+- **Connecteur :** nouvelle case « Modifier mes produits » (jamais cochée d'avance), outils pour masquer un produit et garder son lien d'achat en privé.
+- **Commande payée :** le propriétaire reçoit la liste exacte à acheter (lien, variante, quantité, coût).
+- **Règles conservées, à connaître :** livraison limitée à 20 % du montant ; une seule baisse de prix par produit, pour toutes les boutiques.
+- **Ordre de mise en ligne :** migration `20261231235000`, fonction `valex-product-api`, puis le site.
+- **Essais :** `scripts/official-shop-imports-fixture.sql`, la migration, puis `scripts/official-shop-imports-smoke.sql` dans une base PostgreSQL vide.

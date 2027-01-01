@@ -63,15 +63,16 @@ async function oauthConnectionActivate(r:Request,o:string|null){
  if(!account)return fail("Connectez-vous à VAlex pour autoriser l’assistant.",401,"authentication_required",o);
  const body:any=await r.json().catch(()=>null);
  const authorizationId=typeof body?.authorization_id==="string"?body.authorization_id.trim():"";
- const allowCreate=body?.allow_create===true,allowPublish=body?.allow_publish===true;
+ const allowCreate=body?.allow_create===true,allowPublish=body?.allow_publish===true,allowUpdate=body?.allow_update===true;
  if(authorizationId.length<12||authorizationId.length>256)return fail("Demande d’autorisation OAuth invalide.",400,"invalid_authorization_id",o);
  if(body?.allow_create!==undefined&&typeof body.allow_create!=="boolean")return fail("Choix de création invalide.",400,"invalid_permission_choice",o);
  if(body?.allow_publish!==undefined&&typeof body.allow_publish!=="boolean")return fail("Choix de publication invalide.",400,"invalid_permission_choice",o);
+ if(body?.allow_update!==undefined&&typeof body.allow_update!=="boolean")return fail("Choix de modification invalide.",400,"invalid_permission_choice",o);
  if(allowPublish&&!allowCreate)return fail("Pour autoriser la publication, autorisez aussi la création des brouillons.",400,"publication_requires_creation_scope",o);
  const raw="vax_live_"+b64(crypto.getRandomValues(new Uint8Array(32)));
  const{data,error}=await admin.rpc("valex_product_api_oauth_connection_activate",{
   p_owner_id:account.id,p_authorization_id:authorizationId,p_key_hash:await hash(raw),
-  p_allow_create:allowCreate,p_allow_publish:allowPublish
+  p_allow_create:allowCreate,p_allow_publish:allowPublish,p_allow_update:allowUpdate
  });
  if(error){
   const status=error.code==="42501"?403:error.code==="22023"?400:error.code==="23514"?409:503;
@@ -208,6 +209,24 @@ async function publishProduct(key:any,productId:string){
   error.code==="42501"?"product_publish_forbidden":"product_publish_failed",error.code==="42501"?403:409);
  return{status:200,body:data};
 }
+async function ownerProductRpc(name:string,params:Record<string,unknown>,code:string){
+ const{data,error}=await admin.rpc(name,params);
+ if(error)return apiError(String(error.message||"Action refusée").slice(0,220),error.code==="42501"?code+"_forbidden":code+"_failed",error.code==="42501"?403:400);
+ return{status:200,body:data};
+}
+async function hideProduct(key:any,productId:string){
+ if(!/^[0-9a-f-]{36}$/i.test(productId))return apiError("Identifiant de produit invalide.","invalid_product_id");
+ return ownerProductRpc("valex_product_api_product_hide",{p_api_key_id:key.id,p_product_id:productId},"product_hide");
+}
+async function setProductSource(key:any,productId:string,payload:any){
+ if(!/^[0-9a-f-]{36}$/i.test(productId))return apiError("Identifiant de produit invalide.","invalid_product_id");
+ return ownerProductRpc("valex_product_api_source_set",{p_api_key_id:key.id,p_product_id:productId,p_payload:payload},"product_source");
+}
+async function listProductSources(key:any,shopId:string,limit:number,offset:number){
+ if(!/^[0-9a-f-]{36}$/i.test(shopId))return apiError("Identifiant de boutique invalide.","invalid_shop_id");
+ if(!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0)return apiError("Pagination invalide.","invalid_pagination");
+ return ownerProductRpc("valex_product_api_source_list",{p_api_key_id:key.id,p_shop_id:shopId,p_limit:limit,p_offset:offset},"product_source_list");
+}
 async function listShops(key:any){
  const{data,error}=await admin.rpc("valex_product_api_shop_list",{p_api_key_id:key.id});
  if(error)return apiError(String(error.message||"Lecture des boutiques refusée").slice(0,220),
@@ -309,7 +328,7 @@ async function keys(r:Request,path:string,o:string|null){const u=await user(r);i
 const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string,data?:unknown)=>({jsonrpc:"2.0",id,error:{code:c,message:m,...(data===undefined?{}:{data})}});
 const MCP_LEGACY_VERSIONS=["2025-03-26","2025-06-18","2025-11-25"];
 const MCP_VERSIONS=[MCP_CURRENT,...MCP_LEGACY_VERSIONS];
-const SERVER_INFO={name:"valex-product-publishing",version:"2.2.0"};
+const SERVER_INFO={name:"valex-product-publishing",version:"2.3.0"};
 const MCP_INSTRUCTIONS="VAlex : les outils disponibles sont déterminés par les autorisations actives de cette connexion et par les droits actuels du compte dans chaque boutique. L’assistant ne doit jamais présumer qu'une action est permise si l'outil correspondant n'est pas exposé ou si le serveur la refuse. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. La publication est une autorisation distincte réservée au propriétaire de la boutique et reste soumise aux validations VAlex. Ne modifiez, ne supprimez et ne publiez jamais un produit sans confirmation explicite de l’utilisateur.";
 function availableTools(k:any){
  const tools:any[]=[];
@@ -372,6 +391,26 @@ function availableTools(k:any){
    lot3_cents:{type:["integer","null"],minimum:1},lot12_cents:{type:["integer","null"],minimum:1}
   },required:["product_id","variant_id"],additionalProperties:false}
  });
+ if(k.scopes.includes("products:update"))tools.push({
+  name:"valex_product_hide",title:"Masquer un produit",
+  description:"Retire un produit publié de la vente en le remettant en brouillon, sans rien supprimer. valex_product_publish le remet en ligne. Réservé au propriétaire de la boutique.",
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{product_id:{type:"string",format:"uuid"}},required:["product_id"],additionalProperties:false}
+ },{
+  name:"valex_product_source_set",title:"Enregistrer l’origine d’un produit importé",
+  description:"Enregistre en privé le lien, le vendeur, la variante, le poids et le coût d’achat en cents de dollar d’un produit importé. Un nouvel appel met à jour la date de vérification. Jamais montré aux acheteurs. Réservé au propriétaire.",
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{
+   product_id:{type:"string",format:"uuid"},source_url:{type:"string",pattern:"^https://",maxLength:1000},source_seller:{type:"string",maxLength:160},
+   source_variant:{type:"string",maxLength:200},ships_from:{type:"string",maxLength:80},purchase_price_usd_cents:{type:"integer",minimum:1},
+   other_costs_usd_cents:{type:"integer",minimum:0},weight_grams:{type:"integer",minimum:1,maximum:500000}
+  },required:["product_id","source_url","purchase_price_usd_cents","weight_grams"],additionalProperties:false}
+ },{
+  name:"valex_product_source_list",title:"Lister les origines des produits importés",
+  description:"Liste les produits importés de la boutique avec leur lien, leur coût, leur statut, leurs ventes et la date de dernière vérification, du plus ancien au plus récent. Sert à éviter les doublons et à revérifier les prix.",
+  annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{shop_id:{type:"string",format:"uuid"},limit:{type:"integer",minimum:1,maximum:100},offset:{type:"integer",minimum:0}},required:["shop_id"],additionalProperties:false}
+ });
  if(k.scopes.includes("products:delete"))tools.push({
   name:"valex_product_delete",title:"Supprimer un produit",
   description:"Supprime une fiche dans une boutique où le compte détient products.delete. Cette action est définitive et peut supprimer les avis associés.",
@@ -417,6 +456,13 @@ async function runMcpTool(name:string,args:any,k:any){
  }else if(name==="valex_product_variant_update"&&k.scopes.includes("products:update")){
   const payload={...args};delete payload.product_id;delete payload.variant_id;
   found=await updateVariant(k,String(args.product_id||""),String(args.variant_id||""),payload);await log(k,null,"mcp:valex_product_variant_update",found.status);
+ }else if(name==="valex_product_hide"&&k.scopes.includes("products:update")){
+  found=await hideProduct(k,String(args.product_id||""));await log(k,null,"mcp:valex_product_hide",found.status);
+ }else if(name==="valex_product_source_set"&&k.scopes.includes("products:update")){
+  const payload={...args};delete payload.product_id;
+  found=await setProductSource(k,String(args.product_id||""),payload);await log(k,null,"mcp:valex_product_source_set",found.status);
+ }else if(name==="valex_product_source_list"&&k.scopes.includes("products:update")){
+  found=await listProductSources(k,String(args.shop_id||""),Number(args.limit??50),Number(args.offset??0));await log(k,null,"mcp:valex_product_source_list",found.status);
  }else if(name==="valex_product_delete"&&k.scopes.includes("products:delete")){
   found=await deleteProduct(k,String(args.product_id||""));await log(k,null,"mcp:valex_product_delete",found.status);
  }else if(name==="valex_product_add_image"&&(k.scopes.includes("media:upload")||k.scopes.includes("mcp:products:write"))){

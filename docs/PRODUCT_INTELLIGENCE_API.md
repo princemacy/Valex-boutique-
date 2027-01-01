@@ -255,6 +255,9 @@ Tools are exposed only when the API key has the matching scope:
 - `valex_product_add_image`: upload a JPEG/PNG/WebP image for automatic moderation.
 - `valex_product_remove_image`: remove an approved product photo, while preserving at least one approved photo on a published product.
 - `valex_product_publish`: publish a valid draft only when the key holder owns the shop and has `products:publish`.
+- `valex_product_hide` (`products:update`, shop owner only): Returns a published product to draft without deleting it; publish puts it back on sale.
+- `valex_product_source_set` (`products:update`, shop owner only): Stores the private purchase link, seller, variant, weight and USD cost of an imported product.
+- `valex_product_source_list` (`products:update`, shop owner only): Lists imported products with cost, status, units sold and last check date, oldest check first.
 
 For `valex_product_list`, pass `shop_id` and optionally `status`, `query`, `limit` and `offset`. For `valex_product_create`, pass `idempotency_key` (8–128 characters) with the product details. For `valex_product_update`, pass `product_id` and one or more allowlisted fields. For `valex_product_variant_update`, pass `product_id`, `variant_id` and one or more variant fields. For `valex_product_add_image`, pass `product_id`, `mime_type` and `image_base64`. For `valex_product_remove_image`, pass `product_id` and `image_id`.
 

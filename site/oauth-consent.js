@@ -130,7 +130,8 @@
       body: JSON.stringify({
         authorization_id: authorizationId,
         allow_create: byId("allow-create").checked,
-        allow_publish: byId("allow-publish").checked
+        allow_publish: byId("allow-publish").checked,
+        allow_update: byId("allow-update").checked
       }),
       cache: "no-store",
       credentials: "omit"

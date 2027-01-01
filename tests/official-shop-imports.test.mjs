@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const worker = read("site/_worker.js");
+const api = read("supabase/functions/valex-product-api/index.ts");
+const migration = read("supabase/migrations/20261231235000_official_shop_imports.sql");
+const start = worker.indexOf("const appReplacements = ") + "const appReplacements = ".length;
+const rows = JSON.parse(worker.slice(start, worker.indexOf("\n  for (let i=0;i<appReplacements.length;i++)", start)).replace(/;$/, ""));
+const screen = rows.find(([from]) => from.startsWith("  async delivery(){"))[1];
+
+// Ouvre l'écran Livraison avec un faux navigateur, remplit les champs et enregistre.
+async function saveDelivery(delivery, inputs, lowestPrice = 5_000_000) {
+  const toasts = [];
+  let html = "", saved = null;
+  const nodes = {};
+  const sb = { from: (table) => table === "shop_delivery"
+    ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: delivery }) }) }), upsert: async (row) => { saved = row; return {}; } }
+    : (() => { const q = new Proxy({}, { get: (_, key) => key === "limit" ? async () => ({ data: [{ price_cents: lowestPrice }] }) : () => q }); return q; })() };
+  const departments = () => [...html.matchAll(/data-vx-dep="([^"]+)"[^>]*value="([^"]*)"/g)]
+    .map(([, dep, value]) => ({ dataset: { vxDep: dep }, value: inputs.departments?.[dep] ?? value }));
+  const $ = (id) => nodes[id] ??= { value: inputs[id] ?? "", checked: inputs[id] ?? false };
+  const context = {
+    sb, S: { shop: { id: "shop", department: "Nord" } }, DELAYS: ["48h", "1 à 3 semaines"], $,
+    $$: (selector) => selector.includes("data-vx-dep") ? departments() : [],
+    document: { querySelector: () => ({ value: "separate" }) },
+    esc: String, fromCents: (v) => String(v / 100), toCents: (v) => Math.round(Number(v) * 100) || 0,
+    toast: (text) => toasts.push(text), fail: (error) => { throw error; }, busy() {}, flashSaved() {}, now: () => "maintenant", go() {}
+  };
+  const view = new Function(...Object.keys(context), "return {" + screen.trim().replace(/,$/, "") + "}")(...Object.values(context));
+  view.set = (value) => { html = value; };
+  await view.delivery();
+  await nodes["#dS"].onclick();
+  return { saved, toasts, html };
+}
+const base = { mode: "separate", fee_cents: 15000, delay_label: "1 à 3 semaines", allows_pickup: true, dept_fees: {}, fees_may_vary: false };
+const typed = { "#dF": "150", "#dV": true, "#dOtherFee": "300", "#dD": "1 à 3 semaines", "#dP": true };
+
+test("le vendeur peut régler un prix pour chaque département", async () => {
+  const { saved, html } = await saveDelivery(base, { ...typed, departments: { Ouest: "500", "Grand'Anse": "0" } });
+  assert.equal(saved.fee_cents, 15000);
+  assert.equal(Object.keys(saved.dept_fees).length, 9);
+  assert.equal(saved.dept_fees.Ouest, 50000);
+  assert.equal(saved.dept_fees["Grand'Anse"], 0);
+  assert.equal(saved.dept_fees.Sud, 30000);
+  assert.ok(!("Nord" in saved.dept_fees));
+  assert.match(html, /<option selected>1 à 3 semaines<\/option>/);
+});
+
+test("rouvrir puis enregistrer ne perd aucun prix", async () => {
+  const fees = Object.fromEntries(["Artibonite", "Centre", "Grand'Anse", "Nippes", "Nord-Est", "Nord-Ouest", "Ouest", "Sud", "Sud-Est"].map((d) => [d, 30000]));
+  fees.Artibonite = 20000; fees.Ouest = 50000;
+  const { saved, html } = await saveDelivery({ ...base, dept_fees: fees, fees_may_vary: true }, typed);
+  assert.deepEqual(saved.dept_fees, fees);
+  assert.match(html, /id="dOtherFee"[^>]*value="300"/);
+});
+
+test("le plafond de 20 % vaut aussi pour un seul département", async () => {
+  const { saved, toasts } = await saveDelivery(base, { ...typed, departments: { Ouest: "500" } }, 200000);
+  assert.equal(saved, null);
+  assert.match(toasts[0], /20 %/);
+});
+
+test("le délai d'un produit importé existe dans le site et dans le chrono", () => {
+  assert.match(read("site/index.html"), /const DELAYS=\[[^\]]*'1 à 3 semaines'/);
+  assert.match(migration, /WHEN '1 à 3 semaines' THEN 504/);
+});
+
+test("modifier et masquer demandent un accord séparé, jamais coché d'avance", () => {
+  assert.match(read("site/oauth-consent.html"), /<input id="allow-update" type="checkbox">/);
+  assert.match(read("site/oauth-consent.js"), /allow_update: byId\("allow-update"\)\.checked/);
+  assert.match(api, /p_allow_update:allowUpdate/);
+  for (const tool of ["valex_product_hide", "valex_product_source_set", "valex_product_source_list"]) {
+    assert.ok(api.includes(`name==="${tool}"&&k.scopes.includes("products:update")`), tool);
+  }
+});
+
+test("le lien et le coût d'achat restent privés", () => {
+  assert.match(migration, /REVOKE ALL ON private\.product_sources FROM PUBLIC, anon, authenticated/);
+  for (const name of ["source_set", "source_list", "product_hide"]) {
+    assert.match(migration, new RegExp(`REVOKE ALL ON FUNCTION public\\.valex_product_api_${name}\\([^)]*\\) FROM PUBLIC, anon, authenticated`));
+  }
+  assert.doesNotMatch(read("site/index.html"), /product_sources/);
+});
