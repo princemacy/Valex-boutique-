@@ -129,3 +129,16 @@ test("un produit vendu par lot affiche son contenu sans erreur", () => {
   assert.match(read("site/index.html"), /const UNITS=\{[^}]*lot:'Par lot'/);
   assert.match(read("site/index.html"), /!UNITS\[pr\.sell_unit\]/);
 });
+
+test("la fiche d'un lot dit combien de pièces le client reçoit", () => {
+  const worker = read("site/_worker.js");
+  assert.match(worker, /delivery_departments,sell_unit,units_per_pack/);
+  assert.match(worker, /Si vous en achetez 2, vous recevez/);
+});
+
+test("la présentation de la boutique est en haut et la fiche confiance n'est jamais doublée", () => {
+  const html = read("site/index.html");
+  assert.ok(html.indexOf('class="shopdesc"') > 0);
+  assert.ok(html.indexOf('class="shopdesc"') < html.indexOf(`<div class="shopstats"><span><b>'+(fc||0)`));
+  assert.match(html, /const old=\$\('#view \.shoptrust'\); if\(old\)old\.remove\(\);/);
+});
