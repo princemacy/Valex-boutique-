@@ -1485,3 +1485,8 @@ Branche `feat/boutique-officielle-import-20261231`. Rien n'est appliqué à Supa
 - **Choix :** gardé dans `notification_preferences` (type `marketing`, canal email). Les emails de commande, d'argent et de sécurité ne changent pas.
 - **Avant chaque envoi d'information :** prendre les destinataires uniquement dans `marketing_email_audience()`. Mettre `page_url` en bas de l'email, et les en-têtes `List-Unsubscribe: <one_click_url>` et `List-Unsubscribe-Post: List-Unsubscribe=One-Click`.
 - **Réponses STOP :** les voeux du 1er janvier 2027 demandaient de répondre STOP. Ces personnes sont à désabonner à la main.
+
+## Contrôle « verify » (1er janvier 2027)
+
+- **Panne :** l'audit npm refusait `ws` 8.23.1, apporté par `wrangler` (outil de publication, absent du site). Les contrôles suivants ne tournaient donc plus.
+- **Correction :** `overrides` impose `ws` 8.23.4 dans `package.json`. À retirer quand `wrangler` apportera lui-même une version corrigée.
