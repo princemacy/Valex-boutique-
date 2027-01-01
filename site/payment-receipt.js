@@ -422,7 +422,8 @@ async function handleReceiptRoute(event) {
 }
 
 captureWalletCheckoutReceipt();
-window.addEventListener("DOMContentLoaded", captureWalletCheckoutReceipt, { once: true });
+if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", captureWalletCheckoutReceipt, { once: true });
+else captureWalletCheckoutReceipt();
 window.addEventListener("hashchange", handleReceiptRoute);
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => handleReceiptRoute(), { once: true });

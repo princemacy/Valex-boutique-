@@ -53,6 +53,7 @@ test("the embedded wallet and production smoke test use the new cache version", 
   const page = read("../site/index.html");
   const smoke = read("../scripts/smoke-production.mjs");
   assert.ok(loader.includes("20261219-two-balances"));
-  assert.ok(page.includes("account-wallet.js?v=20261219-two-balances"));
-  assert.ok(smoke.includes("account-wallet.js?v=20261219-two-balances"));
+  const late = read("../site/modules-tardifs.js");
+  assert.ok(late.includes("account-wallet.js?v=20261219-two-balances"));
+  for (const text of [page, smoke]) assert.ok(text.includes("modules-tardifs.js?v=20270101-1"));
 });

@@ -8,7 +8,7 @@ import {
 
 test("qg.js existe et est charge par la page d'accueil et le Worker", () => {
   assert.ok(existsSync(new URL("../site/qg.js", import.meta.url)));
-  assert.match(readFileSync(new URL("../site/index.html", import.meta.url), "utf8"), /src="\/qg\.js"/);
+  assert.match(readFileSync(new URL("../site/modules-tardifs.js", import.meta.url), "utf8"), /"\/qg\.js"/);
   const qg = readFileSync(new URL("../site/qg.js", import.meta.url), "utf8");
   for (const fn of ["loadAccess","enrollmentState","startEnrollment","challenge","verify","unenroll","loadStaff","loadEvents","filterEvents","normalizeTotpCode","aalLabel"]) {
     assert.match(qg, new RegExp(fn), fn);

@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation du shell : indication de solde dans la réservation publicitaire.
-const CACHE = "valex-static-v129";
+const CACHE = "valex-static-v130";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -36,6 +36,7 @@ const PRECACHE = [
   "/icon-192.png",
   "/icon-512.png",
   "/favicon-32.png",
+  "/modules-tardifs.js?v=20270101-1",
   "/ads-core.mjs",
   "/ads.js?v=20261224-rotor",
   "/ads/valex-publicite-visibilite.svg",
@@ -102,9 +103,13 @@ const STATIC_EXT = /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|js
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await Promise.allSettled(
-      PRECACHE.map((path) => cache.add(new Request(path, { cache: "reload" }))),
-    );
+    // « no-cache » vérifie chaque fichier sans le retélécharger s'il vient d'arriver ;
+    // trois à la fois, pour laisser le réseau à la page ouverte.
+    for (let i = 0; i < PRECACHE.length; i += 3) {
+      await Promise.allSettled(
+        PRECACHE.slice(i, i + 3).map((path) => cache.add(new Request(path, { cache: "no-cache" }))),
+      );
+    }
     await self.skipWaiting();
   })());
 });

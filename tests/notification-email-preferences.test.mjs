@@ -52,7 +52,7 @@ test("l'interface propose trois canaux et transmet le choix email au serveur", (
   const push = read("site/push-core.mjs");
   assert.match(html, /npfCheck\(global\.kind,'email',global\.email,'Email'\)/);
   assert.match(html, /npfCheck\(row\.kind,'email',row\.email,'Email'\)/);
-  assert.match(html, /notification-prefs\.js\?v=20261219-email-preferences1/);
+  assert.match(read("site/modules-tardifs.js"), /notification-prefs\.js\?v=20261219-email-preferences1/);
   assert.match(prefs, /p_email: Boolean\(email\)/);
   assert.match(push, /email: row\.email_enabled !== false/);
 });
