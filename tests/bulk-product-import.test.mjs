@@ -8,10 +8,10 @@ const importer = () => read("site/bulk-product-import.js");
 test("the seller bulk importer is loaded without changing the main SPA bundle", () => {
   const publication = read("site/publication-2-etapes.js");
   const worker = read("site/sw.js");
-  assert.match(publication, /bulk-product-import\.js\?v=20261231-dept1/);
+  assert.match(publication, /bulk-product-import\.js\?v=20270101-frais1/);
   assert.match(publication, /data-valex-bulk-import/);
-  assert.match(worker, /valex-static-v128/);
-  assert.match(worker, /bulk-product-import\.js\?v=20261231-dept1/);
+  assert.match(worker, /valex-static-v129/);
+  assert.match(worker, /bulk-product-import\.js\?v=20270101-frais1/);
 });
 
 test("bulk import is capped at five physical products and validates the sale price, stock, minimum and category unit", () => {

@@ -11,9 +11,9 @@ test("un nouveau produit passe par la publication en 2 étapes, la modification 
   assert.match(html, /if\(!id&&window\.VAlexPublish2\)return window\.VAlexPublish2\(/);
 });
 
-test("la publication ne demande ni frais ni paiement et ne publie qu'en dernier", () => {
+test("la publication ne demande pas de paiement et ne publie qu'en dernier", () => {
   const js = read("site/publication-2-etapes.js");
-  assert.match(js, /pay_mode: null, cod_ok: false, ship_mode: null, ship_fee_cents: null/);
+  assert.match(js, /pay_mode: null, cod_ok: false, ship_mode: shipFee\(\) === null \? null/);
   assert.match(js, /minimum_order_quantity: Math\.round\(\+d\.min\)/);
   assert.match(js, /status: "draft", published_at: null/);
   assert.ok(js.indexOf('from("product_images").insert') < js.indexOf('update({ status: "published"'));
@@ -48,8 +48,8 @@ test("le bouton Aperçu est supprimé et Publier dispose de plus de largeur", ()
 test("la nouvelle version du formulaire est chargée par la page et le service worker", () => {
   const html = read("site/index.html");
   const worker = read("site/sw.js");
-  assert.ok(html.includes("/publication-2-etapes.js?v=20261231-dept1"));
-  assert.ok(worker.includes("/publication-2-etapes.js?v=20261231-dept1"));
+  assert.ok(html.includes("/publication-2-etapes.js?v=20270101-frais1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20270101-frais1"));
 });
 
 test("la publication se détache du formulaire, suit ses étapes et autorise plusieurs produits", async () => {
@@ -106,9 +106,9 @@ test("la nouvelle version du formulaire et du cache PWA est synchronisée", () =
   const html = read("site/index.html");
   const worker = read("site/sw.js");
   const embedded = read("site/_worker.js");
-  assert.ok(html.includes("/publication-2-etapes.js?v=20261231-dept1"));
-  assert.ok(worker.includes("/publication-2-etapes.js?v=20261231-dept1"));
-  assert.match(worker, /valex-static-v128/);
+  assert.ok(html.includes("/publication-2-etapes.js?v=20270101-frais1"));
+  assert.ok(worker.includes("/publication-2-etapes.js?v=20270101-frais1"));
+  assert.match(worker, /valex-static-v129/);
   const start = embedded.indexOf("const VALEX_SW_SOURCE=");
   const end = embedded.indexOf(";" + String.fromCharCode(10) + String.fromCharCode(10) + "/* R2 video pipeline", start);
   assert.ok(start >= 0 && end > start);

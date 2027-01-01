@@ -56,15 +56,40 @@ test("rouvrir puis enregistrer ne perd aucun prix", async () => {
   assert.match(html, /id="dOtherFee"[^>]*value="300"/);
 });
 
-test("le plafond de 20 % ne vaut que pour un tarif unique", async () => {
-  const grid = await saveDelivery(base, { ...typed, departments: { Ouest: "500" } }, 200000);
-  assert.equal(grid.saved.dept_fees.Ouest, 50000);
+test("le plafond de 20 % est supprimé, pour un tarif unique comme par département", async () => {
   const single = await saveDelivery(base, { ...typed, "#dF": "500", "#dV": false }, 200000);
-  assert.equal(single.saved, null);
-  assert.match(single.toasts[0], /20 %/);
+  assert.equal(single.saved.fee_cents, 50000);
   for (const file of ["site/index.html", "site/bulk-product-import.js", "site/publication-2-etapes.js"]) {
-    assert.match(read(file), /!Object\.keys\(\w+\.dept_fees ?\|\| ?\{\}\)\.length/, file);
+    assert.doesNotMatch(read(file), /\*\s?0\.20?\)/, file);
   }
+  const rules = read("supabase/migrations/20270101060000_product_fees_and_visibility.sql");
+  assert.doesNotMatch(rules, /0\.20/);
+});
+
+test("le vendeur règle les frais de chaque produit", () => {
+  const form = read("site/publication-2-etapes.js");
+  const shipFee = (ship) => new Function("d", form.match(/function shipFee\(\) \{.*\}/)[0] + " return shipFee();")({ ship });
+  assert.equal(shipFee(""), null);
+  assert.equal(shipFee(undefined), null);
+  assert.equal(shipFee("0"), 0);
+  assert.equal(shipFee("750"), 750);
+  assert.match(form, /id="p2-ship"/);
+  assert.match(api, /"search_tags","ship_fee_cents"\]/);
+});
+
+test("la photo par lien refuse les adresses internes et exige le droit d'usage", () => {
+  const source = api.match(/function publicImageUrl[\s\S]*?\n\}\n/)[0].replace("value:string):URL|null", "value)");
+  const check = new Function(source + " return publicImageUrl;")();
+  for (const bad of ["http://a.com/x.jpg", "https://127.0.0.1/x", "https://[::1]/x", "https://localhost/x", "https://a.internal/x", "https://u:p@a.com/x", "https://a.com:8080/x", "https://2130706433/x"]) assert.equal(check(bad), null, bad);
+  assert.equal(check("https://cdn.exemple.com/x.jpg").hostname, "cdn.exemple.com");
+  assert.match(api, /valex_product_api_photo_rights_ok/);
+});
+
+test("l'accord de visibilité est demandé avant la première publication", () => {
+  const html = read("site/index.html"), form = read("site/publication-2-etapes.js");
+  assert.match(html, /askVisibility:V\.askVisibility/);
+  assert.match(html, /V\.askVisibility=visibilityAsk/);
+  assert.ok(form.indexOf("await ctx.askVisibility()") < form.indexOf("var task = publicationQueue.add("));
 });
 
 test("plusieurs baisses de prix sont permises, sans fausse promotion", () => {

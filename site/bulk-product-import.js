@@ -302,9 +302,6 @@
         const { data: missing, error: missingError } = await db.rpc("shop_missing", { s: shop.id });
         if (missingError) throw new Error("Configuration de la boutique incomplète : " + missingError.message);
         if (Array.isArray(missing) && missing.length) throw new Error("Terminez la configuration de la boutique : " + missing.join(", "));
-        const { data: delivery, error: deliveryError } = await db.from("shop_delivery")
-          .select("mode,fee_cents,dept_fees").eq("shop_id", shop.id).maybeSingle();
-        if (deliveryError) throw deliveryError;
         const categoriesResult = await db.from("categories")
           .select("id,slug,label,is_active,product_types,sale_units").eq("is_active", true);
         if (categoriesResult.error) throw categoriesResult.error;
@@ -314,9 +311,6 @@
         items.forEach((product) => {
           product.files = matchImageFiles(files, product.prefix);
           if (!product.files.length) throw new Error("Photo manquante pour « " + product.title + " ». Fichier attendu : " + product.prefix + ".jpg ou " + product.prefix + "-2.jpg.");
-          if (delivery?.mode === "separate" && !Object.keys(delivery.dept_fees || {}).length && Number(delivery.fee_cents || 0) > Math.floor(product.price_cents * 0.2)) {
-            throw new Error("Les frais de livraison configurés dépassent 20 % du prix de « " + product.title + " ». Corrigez Livraison avant publication.");
-          }
         });
 
         const summary = [];

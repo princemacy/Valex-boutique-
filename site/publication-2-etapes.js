@@ -31,7 +31,7 @@
 
   function blank() {
     return { pid: null, title: "", category_id: "", audience: "", age_group: "", kid_gender: "", plus_size: false, condition: "Neuf sans étiquette", description: "", barcode: "",
-      price: "", stock: "", min: "1", colors: [], sizes: [], v: {}, lot3: "", lot12: "", unit: "piece", per: "", set: false, pieces: "", deps: [], max: "", occasions: [], imgs: [], imageBrand: "", imageModel: "" };
+      price: "", stock: "", ship: "", min: "1", colors: [], sizes: [], v: {}, lot3: "", lot12: "", unit: "piece", per: "", set: false, pieces: "", deps: [], max: "", occasions: [], imgs: [], imageBrand: "", imageModel: "" };
   }
 
 
@@ -342,6 +342,7 @@
         '<div class="p2-row"><div id="p2-stockBox"><label for="p2-stock">Stock</label><input id="p2-stock" data-k="stock" type="number" inputmode="numeric" min="0"></div><div><label for="p2-min">Minimum par commande</label><input id="p2-min" data-k="min" type="number" inputmode="numeric" min="1"></div></div><p class="hint" id="p2-minHint"></p>' +
         '<label for="p2-col">Couleurs <span class="hint">facultatif</span></label><input id="p2-col" placeholder="Chercher une couleur" autocomplete="off"><div id="p2-colSug" class="p2-sug" hidden></div><div class="p2-chips" id="p2-colChips"></div>' +
         '<label for="p2-siz">Tailles ou modèles <span class="hint">facultatif</span></label><input id="p2-siz" placeholder="Chercher ou ajouter" autocomplete="off"><div id="p2-sizSug" class="p2-sug" hidden></div><div class="p2-chips" id="p2-sizChips"></div>' +
+        '<label for="p2-ship">Livraison de ce produit (GDS)</label><input id="p2-ship" data-k="ship" type="number" inputmode="numeric" min="0" max="50000" step="25" placeholder="Vide = vos frais habituels"><p class="hint">Mettez un prix selon la taille, la valeur et la fragilité. 0 = livraison incluse. Le client voit ce montant avant de payer.</p>' +
         '<div id="p2-colorPhotos"></div><div id="p2-vars"></div>' +
         '<details id="p2-lots"><summary>Prix par lot (3 ou 12 pièces)</summary><div class="p2-row"><div><label for="p2-l3">Prix pour 3</label><input id="p2-l3" data-k="lot3" type="number" min="0" inputmode="numeric"></div><div><label for="p2-l12">Prix pour 12</label><input id="p2-l12" data-k="lot12" type="number" min="0" inputmode="numeric"></div></div></details>' +
         '<details><summary>Plus d’options</summary><div class="p2-row"><div><label for="p2-unit">Vendu</label><select id="p2-unit" data-k="unit">' + UNITS.map(function (u) { return '<option value="' + u[0] + '">' + u[1] + '</option>'; }).join("") + '</select></div><div id="p2-perBox"><label for="p2-per">Unités dedans</label><input id="p2-per" data-k="per" type="number" min="2" inputmode="numeric"></div></div>' +
@@ -365,6 +366,7 @@
       return out;
     }
     function vd(k) { return d.v[k] || (d.v[k] = { stock: "", price: "", lot3: "", lot12: "" }); }
+    function shipFee() { var s = String(d.ship == null ? "" : d.ship).trim(); return s === "" ? null : +s; }
     function total() { var c = combos(); return c.length ? c.reduce(function (a, x) { return a + (+vd(x.k).stock || 0); }, 0) : +d.stock || 0; }
     function autoPhoto() { var first = d.imgs.find(function (im) { return im && im.sourceKind !== "pixabay_illustration"; }); if (first && d.colors[0] && !first.color && !d.imgs.some(function (i) { return i.color === d.colors[0]; })) first.color = d.colors[0]; }
     function chips(id, list, selected, attr) {
@@ -786,6 +788,7 @@
       if (!list.length && !whole(d.stock)) return error(2, "#p2-stock", "Indiquez le stock.");
       if (list.length > ctx.maxVariants) return error(2, "#p2-col", "Ce produit dépasse la limite de " + ctx.maxVariants + " variantes.");
       for (var i = 0; i < list.length; i++) if (!whole(vd(list[i].k).stock)) return error(2, vsel(list[i].k, "stock"), "Indiquez le stock de chaque variante (0 si épuisé).");
+      if (shipFee() !== null && !(shipFee() >= 0 && shipFee() <= 50000)) return error(2, "#p2-ship", "La livraison doit être entre 0 et 50 000 gourdes.");
       if (min > total()) return error(2, "#p2-min", "Le minimum (" + min + ") dépasse le stock (" + total() + ").");
       if (d.max && (!(+d.max >= 1) || min > +d.max)) return error(2, "#p2-max", "Le maximum par client doit être au moins égal au minimum (" + min + ").");
       var rows = list.length ? list.map(function (x) { var v = vd(x.k); return { v: v, price: +v.price, sel: function (f) { return vsel(x.k, f); } }; }) : [{ v: d, price: +d.price, sel: function (f) { return f === "lot3" ? "#p2-l3" : "#p2-l12"; } }];
@@ -823,16 +826,13 @@
       if (!task) { ctx.busy("#p2-next", true, "Enregistrement…"); $("#p2-draft").disabled = true; }
       try {
         if (publish) {
-          progress(10, "Vérification des paramètres de livraison");
-          var ship = must(await sb.from("shop_delivery").select("mode,fee_cents,dept_fees").eq("shop_id", S.shop.id).maybeSingle());
-          var lowest = Math.min.apply(null, variantRows("x").map(function (v) { return v.price_cents; }));
-          if (ship && ship.mode === "separate" && !Object.keys(ship.dept_fees || {}).length && Number(ship.fee_cents || 0) > Math.floor(lowest * 0.2)) throw new Error("Vos frais de livraison dépassent 20 % du prix de cet article. Baissez-les dans Livraison, puis publiez.");
+          progress(10, "Vérification de la fiche");
         }
         progress(22, "Préparation de la fiche produit");
         var searchTags = publish ? await buildSearchTags(task) : [];
         var body = { shop_id: S.shop.id, category_id: d.category_id, declared_category_id: d.category_id, title: productTitle, description: d.description.trim(), search_tags: searchTags, condition: d.condition, barcode: d.barcode || null,
           audience: d.audience || null, occasions: d.occasions, age_group: d.age_group || null, kid_gender: d.kid_gender || null, plus_size: !!d.plus_size, status: "draft", published_at: null,
-          has_variants: combos().length > 0, base_price_cents: ctx.toCents(shownPrice()), pay_mode: null, cod_ok: false, ship_mode: null, ship_fee_cents: null,
+          has_variants: combos().length > 0, base_price_cents: ctx.toCents(shownPrice()), pay_mode: null, cod_ok: false, ship_mode: shipFee() === null ? null : shipFee() > 0 ? "fee" : "included", ship_fee_cents: shipFee() > 0 ? ctx.toCents(shipFee()) : null,
           sell_unit: d.unit, units_per_pack: d.unit === "piece" ? null : d.unit === "paire" ? 2 : Math.round(+d.per), max_per_buyer: +d.max >= 1 ? Math.round(+d.max) : null, minimum_order_quantity: Math.round(+d.min),
           piece_mode: d.set ? "multiple" : "single", included_pieces: d.set ? d.pieces.split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [],
           delivery_scope: d.deps.length ? "limited" : "all", delivery_departments: d.deps };
@@ -895,12 +895,15 @@
       }
     }
 
-    function save(publish) {
-      if (saving) return;
+    var asking = false;
+    async function save(publish) {
+      if (saving || asking) return;
       if (uploading) return ctx.toast("Attendez la fin de l’envoi des photos.");
       if (!check1(publish) || !check2()) return;
       if (publish && !checkDescriptionLanguage()) return;
       if (!publish) return runSave(false, null);
+      // Première publication : demander une seule fois l’accord pour les réseaux sociaux.
+      if (ctx.askVisibility) { asking = true; try { await ctx.askVisibility(); } finally { asking = false; } }
 
       var task = publicationQueue.add(d.title.trim());
       publicationQueue.setRetry(task, function () { return runSave(true, task); });
@@ -931,7 +934,7 @@
 (function loadBulkProductImport() {
   if (document.querySelector('script[data-valex-bulk-import]')) return;
   var script = document.createElement("script");
-  script.src = "/bulk-product-import.js?v=20261231-dept1";
+  script.src = "/bulk-product-import.js?v=20270101-frais1";
   script.async = true;
   script.dataset.valexBulkImport = "1";
   document.head.appendChild(script);

@@ -87,7 +87,7 @@
 </div>
 
 <script src="/session-restore.js?v=20261222-reprise1"></script>
-<script src="/publication-2-etapes.js?v=20261231-dept1"></script>
+<script src="/publication-2-etapes.js?v=20270101-frais1"></script>
 <script src="/sentry-monitor.js?v=20261209-privacy"></script>
 <script src="https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
@@ -2516,7 +2516,7 @@ const V={
       return;
     }
     /* Nouveau produit : publication en 2 étapes (publication-2-etapes.js). */
-    if(!id&&window.VAlexPublish2)return window.VAlexPublish2({S,sb,toast,fail,go,busy,upload,callAI,toCents,subsOf,partnerPerms,
+    if(!id&&window.VAlexPublish2)return window.VAlexPublish2({askVisibility:V.askVisibility,S,sb,toast,fail,go,busy,upload,callAI,toCents,subsOf,partnerPerms,
       img:prodImg,scan:scanBarcode,hydrate:hydrateStagedMediaPreviews,attach:attachStagedProductMedia,release:releaseMediaByPaths,invalidate:invalidateCatalogCache,
       set:html=>this.set(html),route:()=>route(),colors:COLORS,sizes:SIZES,profileSizes:p=>profOf({measure_profile:p}).sizes,ages:AGES,occasions:OCCASIONS,maxVariants:MAX_PRODUCT_VARIANTS,female:FEMALE_AUDIENCE_CATEGORY_SLUGS,male:MALE_AUDIENCE_CATEGORY_SLUGS});
     let p=null, variants=[], images=[];
@@ -3197,21 +3197,8 @@ const V={
 
       if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage'))){showWizardStep(0);return toast('Ajoutez au moins une photo avant de publier.');}
       if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){showWizardStep(2);req('#pN',v=>Number(v)>=2);return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.');}
-      if(d.ship==='shop'){
-        const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents,dept_fees').eq('shop_id',S.shop.id).maybeSingle();
-        if(shopDeliveryError)throw shopDeliveryError;
-        const defaultPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
-        const lowestDefaultPrice=defaultPrices.length?Math.min(...defaultPrices):Number(d.price);
-        if(shopDelivery&&shopDelivery.mode==='separate'&&!Object.keys(shopDelivery.dept_fees||{}).length&&lowestDefaultPrice>0&&Number(shopDelivery.fee_cents||0)>Math.floor(lowestDefaultPrice*0.20)){
-          showWizardStep(2);
-          return toast('Les frais habituels de votre boutique dépassent 20 % du prix de cet article. Réduisez-les ou choisissez une autre option.');
-        }
-      }
       if(d.ship==='fee'){
-        const unitPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
-        const minUnitPrice=unitPrices.length?Math.min(...unitPrices):Number(d.price);
         if(!(Number(d.shipFee)>0)){showWizardStep(2);req('#pShip',v=>Number(v)>0);return toast('Indiquez le montant de la livraison.');}
-        if(minUnitPrice>0&&Number(d.shipFee)>minUnitPrice*0.20){showWizardStep(2);return toast('Les frais de livraison ne peuvent pas dépasser 20 % du prix unitaire le plus bas.');}
       }
       if(d.has_variants){
         if(!Array.isArray(d.vars)||!d.vars.length){showWizardStep(1);return toast('Ajoutez au moins une variante avant de continuer.');}
@@ -3352,7 +3339,7 @@ const V={
       '<p>Valeurs par défaut de votre boutique. Vos acheteurs les voient sur chaque fiche produit.</p></div></div>'+
       '<div class="card enter"><div class="card__b"><div class="picks">'+
       [['included','Livraison incluse dans le prix','Un seul montant affiché. Le plus simple pour l\'acheteur.'],
-       ['separate','Livraison facturée en plus','Vous fixez vos frais, dans la limite de 20 % du montant des produits.'],
+       ['separate','Livraison facturée en plus','Ces frais servent quand un produit n\'a pas ses propres frais.'],
        ['pickup','Retrait sur place uniquement','Le client vient chercher l\'article.']].map(([x,t,s])=>
         '<label class="pick '+(v.mode===x?'on':'')+'"><input type="radio" name="dm" value="'+x+'"'+(v.mode===x?' checked':'')+'>'+
         '<span><strong>'+t+'</strong><span>'+s+'</span></span></label>').join('')+'</div>'+
@@ -3369,10 +3356,6 @@ const V={
       const r=document.querySelector('input[name=dm]:checked');
       const feeCents=toCents($('#dF').value);
       if(!Number.isFinite(feeCents)||feeCents<0)return toast('Indiquez des frais de livraison valides.');
-      const {data:priceRows,error:priceError}=await sb.from('product_variants').select('price_cents,products!inner(shop_id,status,ship_mode)').eq('products.shop_id',S.shop.id).eq('products.status','published').is('products.ship_mode',null).gt('stock',0).order('price_cents',{ascending:true}).limit(1);
-      if(priceError)return fail(priceError,'Vérification du plafond de livraison');
-      const unitPrices=(priceRows||[]).map(x=>Number(x.price_cents)).filter(x=>Number.isFinite(x)&&x>0);
-      if(r&&r.value==='separate'&&unitPrices.length&&feeCents>Math.floor(Math.min(...unitPrices)*0.20))return toast('Vos frais ne peuvent pas dépasser 20 % du prix unitaire le plus bas de vos produits publiés.');
       busy('#dS',true,'…');
       const {error}=await sb.from('shop_delivery').upsert({shop_id:S.shop.id,mode:r?r.value:'separate',
         fee_cents:(r&&r.value==='separate'?feeCents:0),delay_label:$('#dD').value,zones:null,
@@ -9084,6 +9067,29 @@ const _m=V.myShop;
 V.myShop=function(){ _m.call(this); const f=$('#view .card__f'); if(!f)return; const cur=(S.shop||{}).return_policy||'none';
   f.insertAdjacentHTML('beforebegin','<div class="card__b" style="border-top:1px solid var(--line)"><div class="field" style="margin:0"><label for="rpS">Politique de retour (visible par les clients)</label><select id="rpS">'+Object.entries(RET).map(([k,l])=>'<option value="'+k+'"'+(k===cur?' selected':'')+'>'+l+'</option>').join('')+'</select><div class="hint">Une politique claire rassure. Elle s\'affiche sur chaque article et sur votre fiche confiance.</div></div></div>');
   $('#rpS').onchange=async e=>{ const {error}=await sb.from('shops').update({return_policy:e.target.value,return_policy_set:true}).eq('id',S.shop.id); if(error)return fail(error,'Retour'); await loadSession(); toast('Politique de retour enregistrée.'); }; };
+/* Visibilité : accord du vendeur pour montrer ses produits sur les réseaux sociaux. Sans choix, c'est non. */
+async function visibilityChoice(){
+  const {data,error}=await sb.from('shop_visibility_choices').select('allowed').eq('shop_id',S.shop.id).order('id',{ascending:false}).limit(1).maybeSingle();
+  if(error)throw error; return data?data.allowed:null;
+}
+async function visibilityAsk(){
+  if(!S.shop||S.partnerContext)return;
+  try{
+    if(await visibilityChoice()!==null)return;
+    const allowed=await ask({title:'Plus de visibilité pour vos produits ?',ok:'Oui, j\'autorise',cancel:'Non, pas maintenant',
+      body:'<p>Autorisez-vous VAlex à montrer vos produits (photos, vidéos, nom et prix) sur TikTok, Facebook, Instagram et WhatsApp ?</p><p class="hint">C\'est gratuit et facultatif. Votre produit sera publié sur VAlex dans tous les cas. Vous pouvez changer d\'avis dans « Ma boutique ».</p>'});
+    const {error}=await sb.rpc('shop_visibility_set',{p_shop:S.shop.id,p_allowed:allowed}); if(error)throw error;
+  }catch(e){console.warn('[VAlex] choix de visibilité non enregistré',e);}
+}
+V.askVisibility=visibilityAsk;
+const _mv=V.myShop;
+V.myShop=function(){ _mv.call(this); const f=$('#view .card__f'); if(!f||!S.shop)return;
+  f.insertAdjacentHTML('beforebegin','<div class="card__b" style="border-top:1px solid var(--line)"><label class="check"><input type="checkbox" id="visS" disabled> <span>Montrer mes produits sur les réseaux sociaux de VAlex</span></label><div class="hint">TikTok, Facebook, Instagram et WhatsApp : photos, vidéos, nom et prix. Gratuit. Si vous désactivez, VAlex ne publie plus rien de nouveau.</div></div>');
+  const box=$('#visS');
+  visibilityChoice().then(v=>{box.checked=v===true;box.disabled=false;}).catch(e=>fail(e,'Visibilité'));
+  box.onchange=async()=>{ const want=box.checked; box.disabled=true;
+    const {error}=await sb.rpc('shop_visibility_set',{p_shop:S.shop.id,p_allowed:want}); box.disabled=false;
+    if(error){box.checked=!want;return fail(error,'Visibilité');} toast(want?'Visibilité activée.':'Visibilité désactivée.'); }; };
 const _dl=V.delivery;
 V.delivery=async function(){ await _dl.apply(this,arguments); if(!S.shop)return;
   const {data:d}=await sb.from('shop_delivery').select('express_city,terminal_ok').eq('shop_id',S.shop.id).maybeSingle();

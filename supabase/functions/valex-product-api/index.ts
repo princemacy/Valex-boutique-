@@ -91,7 +91,7 @@ function validImageSignature(bytes:Uint8Array,mime:string){
  return false;
 }
 function jsonPayload(value:unknown){return value!==null&&typeof value==="object"&&!Array.isArray(value)}
-async function readBounded(r:Request,limit:number):Promise<Uint8Array|null>{
+async function readBounded(r:Request|Response,limit:number):Promise<Uint8Array|null>{
  const reader=r.body?.getReader();if(!reader)return null;
  const chunks:Uint8Array[]=[];let total=0;
  try{
@@ -110,7 +110,7 @@ function apiError(message:string,code:string,status=400){return{status,body:{err
 async function createProduct(key:any,payload:any,idempotencyKey:string){
  if(!jsonPayload(payload))return apiError("Le corps doit être un objet JSON.","invalid_product_payload");
  if(!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey||""))return apiError("Ajoutez un en-tête Idempotency-Key unique (8 à 128 caractères).","idempotency_key_required");
- const allowed=["shop_id","title","description","category_id","base_price_cents","stock","condition","audience","occasions","age_group","kid_gender","plus_size","barcode","sell_unit","units_per_pack","minimum_order_quantity","max_per_buyer","piece_mode","included_pieces","delivery_scope","delivery_departments","product_type","color_label","search_tags"];
+ const allowed=["shop_id","title","description","category_id","base_price_cents","stock","condition","audience","occasions","age_group","kid_gender","plus_size","barcode","sell_unit","units_per_pack","minimum_order_quantity","max_per_buyer","piece_mode","included_pieces","delivery_scope","delivery_departments","product_type","color_label","search_tags","ship_fee_cents"];
  if(Object.keys(payload).some(x=>!allowed.includes(x)))return apiError("Un ou plusieurs champs ne sont pas autorisés.","invalid_product_fields");
  const title=String(payload.title||"").trim(),description=String(payload.description||"").trim();
  const price=Number(payload.base_price_cents),stock=payload.stock===undefined?1:Number(payload.stock);
@@ -201,6 +201,39 @@ async function addProductImage(key:any,productId:string,bytes:Uint8Array,mime:st
  }
  return{status:201,body:{object:"valex.product_image",asset_id:assetId,status:"approved",published:true,
   image_url:admin.storage.from("product-images").getPublicUrl(path).data.publicUrl,position}};
+}
+// Lien public en https seulement : ni adresse IP, ni nom interne, ni redirection vers l'un d'eux.
+function publicImageUrl(value:string):URL|null{
+ try{
+  const u=new URL(value),h=u.hostname.toLowerCase();
+  if(u.protocol!=="https:"||u.username||u.password||u.port||!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(h)||/(?:^|\.)(?:localhost|local|internal|intranet|lan|home|arpa)$/.test(h))return null;
+  return u;
+ }catch(_){return null}
+}
+async function addProductImageFromUrl(key:any,productId:string,value:string){
+ if(!/^[0-9a-f-]{36}$/i.test(productId))return apiError("Identifiant de produit invalide.","invalid_product_id");
+ let target=publicImageUrl(value);
+ if(!target)return apiError("Lien de photo invalide. Utilisez un lien public en https.","invalid_image_url");
+ const{data:allowed,error}=await admin.rpc("valex_product_api_photo_rights_ok",{p_api_key_id:key.id,p_product_id:productId});
+ if(error||allowed!==true)return apiError("Notez d’abord qui autorise l’usage des photos (photo_rights) pour ce produit.","photo_rights_required",403);
+ try{
+  for(let hop=0;hop<4;hop++){
+   const response:Response=await fetch(target,{redirect:"manual",signal:AbortSignal.timeout(15000),headers:{"Accept":"image/jpeg,image/png,image/webp"}});
+   if(response.status>=300&&response.status<400){
+    await response.body?.cancel();
+    target=publicImageUrl(new URL(response.headers.get("location")||"",target).href);
+    if(!target)return apiError("Le lien de la photo redirige vers une adresse refusée.","invalid_image_url");
+    continue;
+   }
+   if(!response.ok){await response.body?.cancel();return apiError("La photo n’a pas pu être téléchargée.","image_download_failed",502);}
+   const bytes=await readBounded(response,MAX_PRODUCT_IMAGE_BYTES);
+   if(!bytes)return apiError("La photo est vide ou dépasse 3 Mo.","image_size_invalid",413);
+   const mime=Object.keys(IMAGE_TYPES).find(x=>validImageSignature(bytes,x));
+   if(!mime)return apiError("Format photo refusé. Utilisez JPEG, PNG ou WebP.","unsupported_image_type");
+   return await addProductImage(key,productId,bytes,mime);
+  }
+ }catch(_){return apiError("La photo n’a pas pu être téléchargée.","image_download_failed",502);}
+ return apiError("Trop de redirections pour cette photo.","image_download_failed",502);
 }
 async function publishProduct(key:any,productId:string){
  if(!/^[0-9a-f-]{36}$/i.test(productId))return apiError("Identifiant de produit invalide.","invalid_product_id");
@@ -328,7 +361,7 @@ async function keys(r:Request,path:string,o:string|null){const u=await user(r);i
 const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string,data?:unknown)=>({jsonrpc:"2.0",id,error:{code:c,message:m,...(data===undefined?{}:{data})}});
 const MCP_LEGACY_VERSIONS=["2025-03-26","2025-06-18","2025-11-25"];
 const MCP_VERSIONS=[MCP_CURRENT,...MCP_LEGACY_VERSIONS];
-const SERVER_INFO={name:"valex-product-publishing",version:"2.3.0"};
+const SERVER_INFO={name:"valex-product-publishing",version:"2.4.0"};
 const MCP_INSTRUCTIONS="VAlex : les outils disponibles sont déterminés par les autorisations actives de cette connexion et par les droits actuels du compte dans chaque boutique. L’assistant ne doit jamais présumer qu'une action est permise si l'outil correspondant n'est pas exposé ou si le serveur la refuse. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. La publication est une autorisation distincte réservée au propriétaire de la boutique et reste soumise aux validations VAlex. Ne modifiez, ne supprimez et ne publiez jamais un produit sans confirmation explicite de l’utilisateur.";
 function availableTools(k:any){
  const tools:any[]=[];
@@ -361,7 +394,8 @@ function availableTools(k:any){
    shop_id:{type:"string",format:"uuid"},title:{type:"string",minLength:2,maxLength:160},description:{type:"string",minLength:2,maxLength:3000},
    category_id:{type:"string",format:"uuid"},base_price_cents:{type:"integer",minimum:1},stock:{type:"integer",minimum:0},
    condition:{type:"string"},audience:{type:"string",enum:["femme","homme","enfant","mixte"]},product_type:{type:"string",enum:["physical","book","ebook","course"]},
-   sell_unit:{type:"string"},minimum_order_quantity:{type:"integer",minimum:1},idempotency_key:{type:"string",minLength:8,maxLength:128}
+   sell_unit:{type:"string"},minimum_order_quantity:{type:"integer",minimum:1},idempotency_key:{type:"string",minLength:8,maxLength:128},
+   ship_fee_cents:{type:["integer","null"],minimum:0,maximum:5000000,description:"Livraison propre à ce produit, en centimes de gourde. 0 = incluse. Absent ou null = frais habituels de la boutique."}
   },required:["shop_id","title","description","category_id","base_price_cents","idempotency_key"],additionalProperties:false}
  });
  if(k.scopes.includes("products:update"))tools.push({
@@ -376,7 +410,8 @@ function availableTools(k:any){
    sell_unit:{type:"string"},units_per_pack:{type:["integer","null"],minimum:1},max_per_buyer:{type:["integer","null"],minimum:1},
    minimum_order_quantity:{type:"integer",minimum:1},piece_mode:{type:"string"},included_pieces:{type:"array",items:{type:"string"}},
    delivery_scope:{type:"string"},delivery_departments:{type:"array",items:{type:"string"}},
-   product_type:{type:"string"},color_label:{type:["string","null"]},search_tags:{type:"array",items:{type:"string"}}
+   product_type:{type:"string"},color_label:{type:["string","null"]},search_tags:{type:"array",items:{type:"string"}},
+   ship_fee_cents:{type:["integer","null"],minimum:0,maximum:5000000,description:"Livraison propre à ce produit, en centimes de gourde. 0 = incluse. Absent ou null = frais habituels de la boutique."}
   },required:["product_id"],additionalProperties:false}
  });
  if(k.scopes.includes("products:update"))tools.push({
@@ -403,7 +438,8 @@ function availableTools(k:any){
   inputSchema:{type:"object",properties:{
    product_id:{type:"string",format:"uuid"},source_url:{type:"string",pattern:"^https://",maxLength:1000},source_seller:{type:"string",maxLength:160},
    source_variant:{type:"string",maxLength:200},ships_from:{type:"string",maxLength:80},purchase_price_usd_cents:{type:"integer",minimum:1},
-   other_costs_usd_cents:{type:"integer",minimum:0},weight_grams:{type:"integer",minimum:1,maximum:500000}
+   other_costs_usd_cents:{type:"integer",minimum:0},weight_grams:{type:"integer",minimum:1,maximum:500000},
+   photo_rights:{type:"string",maxLength:500,description:"Qui autorise l’usage des photos, à quelle adresse ou dans quel message, et à quelle date. Obligatoire avant d’ajouter une photo par lien."}
   },required:["product_id","source_url","purchase_price_usd_cents","weight_grams"],additionalProperties:false}
  },{
   name:"valex_product_source_list",title:"Lister les origines des produits importés",
@@ -422,6 +458,12 @@ function availableTools(k:any){
   description:"Ajoute une image à un brouillon ou à un produit modifiable. JPEG, PNG ou WebP, 3 Mo maximum. La photo est contrôlée avant sa mise en ligne.",
   annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
   inputSchema:{type:"object",properties:{product_id:{type:"string",format:"uuid"},mime_type:{type:"string",enum:["image/jpeg","image/png","image/webp"]},image_base64:{type:"string",minLength:32,maxLength:4194304}},required:["product_id","mime_type","image_base64"],additionalProperties:false}
+ });
+ if(k.scopes.includes("media:upload")||k.scopes.includes("mcp:products:write"))tools.push({
+  name:"valex_product_add_image_url",title:"Ajouter une photo par lien",
+  description:"Télécharge une photo depuis un lien public https et l’ajoute au produit. JPEG, PNG ou WebP, 3 Mo maximum. Seulement une photo que vous avez le droit d’utiliser. La photo est contrôlée avant sa mise en ligne.",
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:true},
+  inputSchema:{type:"object",properties:{product_id:{type:"string",format:"uuid"},image_url:{type:"string",pattern:"^https://",maxLength:2000}},required:["product_id","image_url"],additionalProperties:false}
  });
  if(k.scopes.includes("media:delete"))tools.push({
   name:"valex_product_remove_image",title:"Supprimer une photo produit",
@@ -474,6 +516,8 @@ async function runMcpTool(name:string,args:any,k:any){
    catch(_){found=apiError("Décodage de la photo impossible.","invalid_image_payload");}
   }
   await log(k,null,"mcp:valex_product_add_image",found.status);
+ }else if(name==="valex_product_add_image_url"&&(k.scopes.includes("media:upload")||k.scopes.includes("mcp:products:write"))){
+  found=await addProductImageFromUrl(k,String(args.product_id||""),String(args.image_url||""));await log(k,null,"mcp:valex_product_add_image_url",found.status);
  }else if(name==="valex_product_remove_image"&&k.scopes.includes("media:delete")){
   found=await removeProductImage(k,String(args.product_id||""),String(args.image_id||""));await log(k,null,"mcp:valex_product_remove_image",found.status);
  }else if(name==="valex_product_publish"&&k.scopes.includes("products:publish")){

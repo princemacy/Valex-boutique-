@@ -1472,3 +1472,9 @@ Branche `feat/boutique-officielle-import-20261231`. Rien n'est appliqué à Supa
 - **Règles changées pour toutes les boutiques (accord de la propriétaire) :** le plafond de 20 % ne s'applique plus quand la boutique a réglé ses prix par département ; un produit peut baisser de prix plusieurs fois, mais une promotion s'affiche seulement si l'ancien prix a duré 7 jours.
 - **Ordre de mise en ligne :** migration `20261231235000`, fonction `valex-product-api`, puis le site.
 - **Essais :** `scripts/official-shop-imports-fixture.sql`, la migration, puis `scripts/official-shop-imports-smoke.sql` dans une base PostgreSQL vide.
+
+## Frais par produit et visibilité (31 décembre 2026, soir)
+
+- **Plafond de 20 % supprimé** pour toutes les boutiques (décision de la propriétaire). Le vendeur règle la livraison de chaque produit ; les paramètres de la boutique servent quand le produit n'a pas de frais. Maximum technique : 50 000 gourdes par produit. Migration `20270101060000`.
+- **Visibilité :** avant sa première publication, le vendeur accepte ou refuse que VAlex montre ses produits sur les réseaux sociaux. Le choix se change dans « Ma boutique ». Sans choix, c'est non. Chaque choix est gardé dans `shop_visibility_choices`. Toute publication sociale doit lire le dernier choix juste avant de publier.
+- **Connecteur 2.4.0 :** frais par produit (`ship_fee_cents`) et photo par lien. Un produit importé refuse la photo tant que le droit de l'utiliser n'est pas noté (`photo_rights`).

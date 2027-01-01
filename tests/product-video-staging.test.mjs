@@ -21,9 +21,9 @@ test("standalone video posts are served by short-lived signed URLs only after pu
  const edge=read("../supabase/functions/valex-public-video-url/index.ts"),site=read("../site/index.html");
  assert.match(edge,/eq\("moderation_status","published"\)/);assert.match(edge,/createSignedUrl\(post\.storage_path,3600\)/);assert.match(site,/valex-public-video-url/);
 });
-test("seller delivery is a fixed seller-set fee with a 20 percent cap and no department grid",()=>{
+test("seller delivery is a fixed seller-set fee without any percentage cap",()=>{
  const migration=read("../supabase/migrations/20261212113000_private_product_video_pipeline_and_seller_delivery_fee.sql"),site=read("../site/index.html");
- assert.match(migration,/shop_delivery_no_department_grid/);assert.match(site,/20 % du prix unitaire le plus bas/);assert.match(site,/Vos frais ne peuvent pas dépasser 20 %/);assert.doesNotMatch(site,/Frais de livraison par département/);
+ assert.match(migration,/shop_delivery_no_department_grid/);assert.doesNotMatch(site,/Vos frais ne peuvent pas dépasser 20 %/);assert.doesNotMatch(site,/Frais de livraison par département/);
 });
 test("moderators can preview staged product videos before making a human decision",()=>{
  const core=read("../site/moderation-core.mjs"),site=read("../site/index.html");
@@ -32,12 +32,11 @@ test("moderators can preview staged product videos before making a human decisio
  assert.match(site,/m\.kind==='video'[\s\S]*<video src=/);
 });
 
-test("seller delivery is charged only in separate mode and the database enforces the 20 percent order ceiling",()=>{
+test("seller delivery is charged only in separate mode ",()=>{
  const order=read("../supabase/migrations/20261212115000_charge_delivery_only_in_separate_mode.sql");
  const site=read("../site/index.html");
  assert.match(order,/in \('separate','zones'\)/);
  assert.match(site,/const base=def&&d\.mode==='separate'/);
- assert.match(site,/Number\(d\.shipFee\)>minUnitPrice\*0\.20/);
 });
 
 test("database rejects seller and product delivery fees above 20 percent of the lowest unit price",()=>{
