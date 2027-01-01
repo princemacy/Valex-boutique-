@@ -12,6 +12,21 @@
   const rawFetch = window.fetch.bind(window);
   let current = null, seen = 0, since = 0, scroll = 0, clicks = 0, problems = 0, token = null, model = null;
   let returning = get(sessionStorage, 'valex.ret');
+  // Temps avant que le plus gros élément de la première page s'affiche.
+  let loadMs = null, loadSent = false, blankTimer = null;
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) loadMs = Math.round(e.startTime); }).observe({ type: 'largest-contentful-paint', buffered: true }); } catch (_) {}
+  // Page blanche : rien de lisible et aucune image dix secondes après l'ouverture.
+  function watchBlank() {
+    clearTimeout(blankTimer);
+    const started = current && current.key;
+    blankTimer = setTimeout(() => {
+      const view = document.getElementById('view');
+      if (!view || document.hidden || !current || current.key !== started) return;
+      if (view.innerText.trim().length >= 15 || view.querySelector('img,video,canvas,input,iframe')) return;
+      if (document.querySelector('dialog[open],[role="dialog"][aria-modal="true"]')) return;
+      problem('blank', 'Rien ne s’affiche après 10 secondes');
+    }, 10000);
+  }
   const here = () => {
     const [path, query] = (location.hash || '#/').replace(/^#\/?/, '').split('?');
     const [head, arg] = path.split('/');
@@ -42,7 +57,7 @@
         net: navigator.connection && navigator.connection.effectiveType,
         mode: matchMedia('(display-mode: standalone)').matches ? 'installee' : 'navigateur', returning: returning === '1' });
       if (token) headers.authorization = 'Bearer ' + token;
-    } else if (event === 'error' || event === 'api_error') body.route = p.route;
+    } else if (['error', 'api_error', 'blank'].includes(event)) body.route = p.route;
     else if (event !== 'page') return;
     rawFetch('/api/t', { method: 'POST', headers, body: JSON.stringify(body), keepalive: true,
       credentials: 'same-origin', mode: 'same-origin' }).catch(() => {});
@@ -50,7 +65,10 @@
   function leave() {
     if (!current || !since) return;
     const ms = Date.now() - since; since = 0;
-    if (ms > 500) send('leave', { duration_ms: ms, scroll });
+    if (ms <= 500) return;
+    const extra = { duration_ms: ms, scroll };
+    if (!loadSent && loadMs !== null) { extra.load_ms = loadMs; loadSent = consent(); }
+    send('leave', extra);
   }
   let minimumSent = false;
   async function page(force = false) {
@@ -65,6 +83,7 @@
       leave();
       current = { ...next, key }; since = Date.now(); scroll = 0; clicks = 0; problems = 0;
     }
+    watchBlank();
     if (!consent()) { if (!minimumSent) { minimumSent = true; send('page'); } return; }
     try { model = (await navigator.userAgentData.getHighEntropyValues(['model'])).model; } catch (_) {}
     try { const s = await window.sb.auth.getSession(); token = s.data.session && s.data.session.access_token; } catch (_) {}

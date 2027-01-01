@@ -109,7 +109,7 @@ test("les sondages, API et fichiers ne deviennent pas des pages vues ni des 404"
     "/rest/v1/ai_conversations", "/auth/v1/settings", "/storage/v1/bucket",
     "/functions/v1/valex-ai", "/media/challenges/", "/v1/keys",
     "/trace.js.map", "/.well-known/openid-configuration", "/erreur/404",
-    "/notes.txt", "/v3/api-docs", "/b/%7Bslug%7D%60", "/p/%7Bidentifiant%7D%60"
+    "/notes.txt", "/.env.local", "/v3/api-docs", "/b/%7Bslug%7D%60", "/p/%7Bidentifiant%7D%60"
   ]) {
     assert.equal(shouldTraceNotFound(request(path, HTML), NOT_FOUND), false, path);
     assert.equal(shouldTraceBotPage(request(path, { ...HTML, "user-agent": "Googlebot/2.1" })), false, path);
@@ -203,4 +203,12 @@ test("un terminal ou un script a sa propre catégorie, pas « signature anormale
   }
   assert.equal(classify("x").actor, "suspect");
   assert.equal(classify("Mozilla/5.0 (compatible; AhrefsBot/7.0)").actor_name, "Robot non identifié");
+});
+
+test("une panne sans accord garde seulement le nom générique de la page", () => {
+  const req = { headers: new Headers({ "user-agent": A, "cf-connecting-ip": "192.0.2.10" }), cf: { country: "HT", asOrganization: "Digicel Haiti" } };
+  const blank = buildTrace(req, { consent: false, event: "blank", route: "product", visitor: "s_x", item: "abc", load_ms: 9000 });
+  assert.deepEqual([blank.event, blank.route, blank.visitor, blank.item, blank.operator, blank.load_ms], ["blank", "product", null, null, null, null]);
+  const ok = buildTrace(req, { consent: true, event: "leave", route: "home", load_ms: 5200.4 });
+  assert.deepEqual([ok.operator, ok.load_ms], ["Digicel Haiti", 5200]);
 });
