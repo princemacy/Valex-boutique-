@@ -154,3 +154,33 @@ test("télémétrie confinée à la même origine", () => {
   assert.equal(sameOriginTelemetry(request("/api/t", { referer: "https://valexboutique.store/catalogue" }), "https://valexboutique.store"), true);
   assert.equal(sameOriginTelemetry(request("/api/t"), "https://valexboutique.store"), false);
 });
+
+test("le message du visiteur est lu avant la réponse (Cloudflare le ferme ensuite)", async () => {
+  const { handleTrace } = await import("../server/trace.mjs");
+  const origin = "https://valexboutique.store";
+  let answered = false;
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); };
+  try {
+    const body = JSON.stringify({ consent: true, event: "leave", visitor: "s_abc", route: "home", duration_ms: 4200 });
+    const req = {
+      url: origin + "/api/t", method: "POST", cf: { country: "HT" },
+      headers: new Headers({ "user-agent": A, origin, "cf-connecting-ip": "192.0.2.10" }),
+      text: async () => {
+        await new Promise((ok) => setTimeout(ok, 5));
+        if (answered) throw new TypeError("Can't read from request stream after response has been sent.");
+        return body;
+      }
+    };
+    const jobs = [];
+    const res = await handleTrace(req, { TRACK_SECRET: "x" }, { waitUntil: (job) => jobs.push(job) }, "https://db", "k");
+    answered = true;
+    assert.equal(res.status, 204);
+    await Promise.all(jobs);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].p.duration_ms, 4200);
+    assert.equal(sent[0].p.country, "HT");
+    assert.equal(sent[0].p.ip, "192.0.2.10");
+  } finally { globalThis.fetch = realFetch; }
+});
