@@ -119,3 +119,12 @@ test("le lien et le coût d'achat restent privés", () => {
   }
   assert.doesNotMatch(read("site/index.html"), /product_sources/);
 });
+
+test("« 3 à 15 jours » existe dans le site et vaut 15 jours dans le chrono", () => {
+  assert.match(read("site/index.html"), /const DELAYS=\[[^\]]*'3 à 15 jours'/);
+  assert.match(read("supabase/migrations/20270101100000_delivery_label_3_15_days.sql"), /WHEN '3 à 15 jours' THEN 360/);
+});
+
+test("un produit vendu par lot affiche son contenu sans erreur", () => {
+  assert.match(read("site/index.html"), /const UNITS=\{[^}]*lot:'Par lot'/);
+});
