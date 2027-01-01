@@ -1113,11 +1113,10 @@
     } else {
       empty(shopAccess, "Aucune boutique accessible", "L’accès API de création s’active uniquement après accord du propriétaire.");
     }
-    const keysCard = card(body, "Clés API — compatibilité avancée", "Utilisez cette méthode uniquement pour un outil qui ne prend pas en charge OAuth. Chaque clé reste personnelle et révocable.");
+    const keysCard = card(body, "Clés API — compatibilité avancée", "Utilisez cette méthode uniquement pour un outil qui ne prend pas en charge OAuth. Chaque clé est personnelle et fonctionne sans limite de durée, jusqu’à ce que vous la révoquiez.");
     const form = add(keysCard, el("div", null, "partner-api-key-form")), label = add(form, el("input"));
     label.type = "text"; label.maxLength = 64; label.placeholder = "Nom de la clé (ex. clé personnelle)"; label.setAttribute("aria-label", "Nom de la clé API");
-    const expiry = add(form, el("select"));
-    [["90","90 jours"],["30","30 jours"],["180","180 jours"],["365","1 an"],["0","Sans expiration"]].forEach(([v,t]) => { const op = el("option", t); op.value = v; expiry.appendChild(op); }); expiry.value = "90";
+    // Décision du 1er janvier 2027 : une clé ne périme plus. Elle reste valable jusqu’à sa révocation.
     const scopes = add(form, el("div", null, "partner-api-scopes"));
     const restLabel = add(scopes, el("label", "Lire les produits publics")), rest = add(restLabel, el("input")); rest.type = "checkbox"; rest.checked = true;
     const ownedLabel = add(scopes, el("label", "Lire mes brouillons et photos privées (mes boutiques)")), owned = add(ownedLabel, el("input")); owned.type = "checkbox"; owned.checked = S.mode === "seller";
@@ -1193,7 +1192,7 @@
         if (!selected.length) throw new Error("Sélectionnez au moins une autorisation.");
         if (upload.checked && !createProductScope.checked && !updateProductScope.checked) throw new Error("L’ajout de photos nécessite aussi le droit de créer ou de modifier les produits.");
         if (mediaDelete.checked && !updateProductScope.checked) throw new Error("La suppression de photos nécessite aussi le droit de modifier les produits.");
-        const result = await request("/v1/keys", "POST", { label: label.value, scopes: selected, expires_in_days: Number(expiry.value) || null });
+        const result = await request("/v1/keys", "POST", { label: label.value, scopes: selected, expires_in_days: null });
         const reveal = add(keysCard, el("div", null, "partner-api-key-reveal"));
         add(reveal, el("strong", "Votre clé privée — affichée une seule fois")); add(reveal, el("code", result.key));
         const personalUrl = personalMcpUrl(result.metadata && result.metadata.id);
