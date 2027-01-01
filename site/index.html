@@ -87,7 +87,7 @@
 </div>
 
 <script src="/session-restore.js?v=20261222-reprise1"></script>
-<script src="/publication-2-etapes.js?v=20261229-ai-fixes1h1"></script>
+<script src="/publication-2-etapes.js?v=20261231-dept1"></script>
 <script src="/sentry-monitor.js?v=20261209-privacy"></script>
 <script src="https://js.sentry-cdn.com/376bb1970fa55b72628ca2577580efa0.min.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
@@ -2718,7 +2718,7 @@ const V={
         '<label class="check" style="margin-bottom:6px"><input type="checkbox" id="pPlus"'+(d.plus_size?' checked':'')+'> <span>Existe en grande taille</span></label></details>'+
         '<div class="row2"><div class="field"><label for="pP">Prix en GDS <span class="req">*</span></label>'+
         '<input type="number" id="pP" min="0" step="25" value="'+esc(d.price)+'" inputmode="decimal" placeholder="2500"><div class="err">Prix supérieur à zéro.</div></div>'+
-        '<div class="field"><label>Prix barré</label><div class="hint" style="margin-top:4px">Automatique : il apparaît si vous baissez votre prix, une seule fois, après 7 jours au prix d\'origine.</div></div></div>'+
+        '<div class="field"><label>Prix barré</label><div class="hint" style="margin-top:4px">Automatique : il apparaît quand vous baissez votre prix, si l\'ancien prix a duré au moins 7 jours.</div></div></div>'+
         '<div class="field vx-min-order-field"><label for="pMinQty">Minimum de pièces par commande <span class="opt">— facultatif</span></label><input type="number" id="pMinQty" min="1" step="1" inputmode="numeric" value="'+esc(d.minOrderQty||'')+'" placeholder="Aucun minimum"></div>'+
         '<div class="field" style="margin-bottom:0"><label for="pD">Description en créole haïtien <span class="req">*</span></label>'+
         '<textarea id="pD" required placeholder="Dekri materyèl, fòm, itilizasyon ak nenpòt defo pwodwi a…">'+esc(d.description)+'</textarea>'+
@@ -3191,11 +3191,11 @@ const V={
       if(status==='published'&&!d.imgs.length&&(!S.partnerContext||partnerPerms.has('media.manage'))){showWizardStep(0);return toast('Ajoutez au moins une photo avant de publier.');}
       if(d.sellUnit&&d.sellUnit!=='piece'&&!(Number(d.perPack)>=2)){showWizardStep(2);req('#pN',v=>Number(v)>=2);return toast('Indiquez combien d\'unités contient une '+d.sellUnit+'.');}
       if(d.ship==='shop'){
-        const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents').eq('shop_id',S.shop.id).maybeSingle();
+        const {data:shopDelivery,error:shopDeliveryError}=await sb.from('shop_delivery').select('mode,fee_cents,dept_fees').eq('shop_id',S.shop.id).maybeSingle();
         if(shopDeliveryError)throw shopDeliveryError;
         const defaultPrices=(d.has_variants?d.vars.map(v=>Number(v.price||d.price)):[Number(d.price)]).filter(v=>Number.isFinite(v)&&v>0);
         const lowestDefaultPrice=defaultPrices.length?Math.min(...defaultPrices):Number(d.price);
-        if(shopDelivery&&shopDelivery.mode==='separate'&&lowestDefaultPrice>0&&Number(shopDelivery.fee_cents||0)>Math.floor(lowestDefaultPrice*0.20)){
+        if(shopDelivery&&shopDelivery.mode==='separate'&&!Object.keys(shopDelivery.dept_fees||{}).length&&lowestDefaultPrice>0&&Number(shopDelivery.fee_cents||0)>Math.floor(lowestDefaultPrice*0.20)){
           showWizardStep(2);
           return toast('Les frais habituels de votre boutique dépassent 20 % du prix de cet article. Réduisez-les ou choisissez une autre option.');
         }

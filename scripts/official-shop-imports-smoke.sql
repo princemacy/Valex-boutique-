@@ -23,17 +23,35 @@ SELECT pg_temp.refuse($q$UPDATE public.shop_delivery SET dept_fees='{"Ouest":-5}
 SELECT pg_temp.refuse($q$UPDATE public.shop_delivery SET dept_fees='{"Ouest":"500"}'$q$,'department_fees_valid');
 SELECT pg_temp.refuse($q$UPDATE public.shop_delivery SET dept_fees='[]'$q$,'department_fees_valid');
 
--- Plafond de 20 % sur le tarif le plus haut.
+-- Plafond de 20 % : libre avec une grille par département, maintenu pour un tarif unique.
 INSERT INTO public.products(id,shop_id,title,status,base_price_cents,public_code) VALUES
  ('00000000-0000-4000-8000-0000000000c1','00000000-0000-4000-8000-0000000000a1','Perruque 28 pouces','published',1900000,'1000000001'),
- ('00000000-0000-4000-8000-0000000000c2','00000000-0000-4000-8000-0000000000a1','Petit article','published',200000,'1000000002');
-SELECT public.assert_product_shipping_fee_cap('00000000-0000-4000-8000-0000000000c1');
-SELECT pg_temp.refuse($q$SELECT public.assert_product_shipping_fee_cap('00000000-0000-4000-8000-0000000000c2')$q$,'20%');
-SELECT pg_temp.refuse($q$UPDATE public.shop_delivery SET dept_fees='{"Ouest":50001}'$q$,'20%');
-DELETE FROM public.products WHERE public_code='1000000002';
+ ('00000000-0000-4000-8000-0000000000c2','00000000-0000-4000-8000-0000000000a1','Petit article','published',200000,'1000000002'),
+ ('00000000-0000-4000-8000-0000000000c3','00000000-0000-4000-8000-0000000000a2','Article ailleurs','published',200000,'1000000003');
+SELECT public.assert_product_shipping_fee_cap('00000000-0000-4000-8000-0000000000c2');
+INSERT INTO public.shop_delivery(shop_id) VALUES('00000000-0000-4000-8000-0000000000a2');
+SELECT pg_temp.refuse($q$UPDATE public.shop_delivery SET fee_cents=40001 WHERE shop_id='00000000-0000-4000-8000-0000000000a2'$q$,'20%');
+SELECT pg_temp.refuse($q$UPDATE public.shop_delivery SET dept_fees='{}',fee_cents=50000 WHERE shop_id='00000000-0000-4000-8000-0000000000a1'$q$,'20%');
+INSERT INTO public.orders(number,shop_id,subtotal_cents,shipping_cents) VALUES('G-1','00000000-0000-4000-8000-0000000000a1',200000,60000);
+SELECT pg_temp.refuse($q$INSERT INTO public.orders(number,shop_id,subtotal_cents,shipping_cents) VALUES('G-2','00000000-0000-4000-8000-0000000000a1',200000,60001)$q$,'20%');
+SELECT pg_temp.refuse($q$INSERT INTO public.orders(number,shop_id,subtotal_cents,shipping_cents) VALUES('G-3','00000000-0000-4000-8000-0000000000a2',200000,40001)$q$,'20%');
+DELETE FROM public.orders;
+
+-- Plusieurs baisses : permises, et jamais de fausse promotion.
+UPDATE public.products SET base_price_cents=190000 WHERE public_code='1000000003';
+UPDATE public.products SET base_price_cents=180000 WHERE public_code='1000000003';
+DO $$ begin if (select compare_at_cents is not null or price_drop_count<>2 from public.products where public_code='1000000003') then raise exception 'Fausse promotion'; end if; end $$;
+ALTER TABLE public.products DISABLE TRIGGER guard_product;
+UPDATE public.products SET price_set_at=now()-interval '8 days' WHERE public_code='1000000003';
+ALTER TABLE public.products ENABLE TRIGGER guard_product;
+UPDATE public.products SET base_price_cents=170000 WHERE public_code='1000000003';
+UPDATE public.products SET base_price_cents=160000 WHERE public_code='1000000003';
+DO $$ begin if (select compare_at_cents from public.products where public_code='1000000003') is distinct from 180000 then raise exception 'Vraie promotion perdue'; end if; end $$;
+UPDATE public.products SET base_price_cents=175000 WHERE public_code='1000000003';
+DO $$ begin if (select compare_at_cents from public.products where public_code='1000000003') is not null then raise exception 'Promotion après une hausse'; end if; end $$;
+DELETE FROM public.products WHERE public_code IN('1000000002','1000000003');
 
 -- Chrono : 21 jours pour VAlex, 48 h ailleurs, 72 h si rendez-vous.
-INSERT INTO public.shop_delivery(shop_id) VALUES('00000000-0000-4000-8000-0000000000a2');
 INSERT INTO public.orders(id,number,shop_id) VALUES('00000000-0000-4000-8000-0000000000d1','VX-1','00000000-0000-4000-8000-0000000000a1'),
  ('00000000-0000-4000-8000-0000000000d2','VX-2','00000000-0000-4000-8000-0000000000a2'),('00000000-0000-4000-8000-0000000000d3','VX-3','00000000-0000-4000-8000-0000000000a2');
 SET ROLE service_role; RESET ROLE;
@@ -68,7 +86,9 @@ end $$;
 SELECT pg_temp.refuse($q$SELECT public.valex_product_api_product_hide('00000000-0000-4000-8000-0000000000b2','00000000-0000-4000-8000-0000000000c1')$q$,'propriétaire');
 SELECT public.valex_product_api_product_hide('00000000-0000-4000-8000-0000000000b1','00000000-0000-4000-8000-0000000000c1');
 DO $$ begin if (select status from public.products where public_code='1000000001') is distinct from 'draft' then raise exception 'Non masqué'; end if; end $$;
+ALTER TABLE public.products DISABLE TRIGGER guard_product;
 UPDATE public.products SET status='suspended';
+ALTER TABLE public.products ENABLE TRIGGER guard_product;
 SELECT pg_temp.refuse($q$SELECT public.valex_product_api_product_hide('00000000-0000-4000-8000-0000000000b1','00000000-0000-4000-8000-0000000000c1')$q$,'suspendu');
 
 -- Consentement : la modification n'est accordée que si la case est cochée ; l'ancien appel marche encore.

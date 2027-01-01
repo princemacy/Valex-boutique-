@@ -1469,6 +1469,6 @@ Branche `feat/boutique-officielle-import-20261231`. Rien n'est appliqué à Supa
 - **Chrono :** il suit le délai annoncé par la boutique (« 1 à 3 semaines » = 21 jours). « Sur rendez-vous » garde la durée générale de 72 h.
 - **Connecteur :** nouvelle case « Modifier mes produits » (jamais cochée d'avance), outils pour masquer un produit et garder son lien d'achat en privé.
 - **Commande payée :** le propriétaire reçoit la liste exacte à acheter (lien, variante, quantité, coût).
-- **Règles conservées, à connaître :** livraison limitée à 20 % du montant ; une seule baisse de prix par produit, pour toutes les boutiques.
+- **Règles changées pour toutes les boutiques (accord de la propriétaire) :** le plafond de 20 % ne s'applique plus quand la boutique a réglé ses prix par département ; un produit peut baisser de prix plusieurs fois, mais une promotion s'affiche seulement si l'ancien prix a duré 7 jours.
 - **Ordre de mise en ligne :** migration `20261231235000`, fonction `valex-product-api`, puis le site.
 - **Essais :** `scripts/official-shop-imports-fixture.sql`, la migration, puis `scripts/official-shop-imports-smoke.sql` dans une base PostgreSQL vide.

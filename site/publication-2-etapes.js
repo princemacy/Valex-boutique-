@@ -824,9 +824,9 @@
       try {
         if (publish) {
           progress(10, "Vérification des paramètres de livraison");
-          var ship = must(await sb.from("shop_delivery").select("mode,fee_cents").eq("shop_id", S.shop.id).maybeSingle());
+          var ship = must(await sb.from("shop_delivery").select("mode,fee_cents,dept_fees").eq("shop_id", S.shop.id).maybeSingle());
           var lowest = Math.min.apply(null, variantRows("x").map(function (v) { return v.price_cents; }));
-          if (ship && ship.mode === "separate" && Number(ship.fee_cents || 0) > Math.floor(lowest * 0.2)) throw new Error("Vos frais de livraison dépassent 20 % du prix de cet article. Baissez-les dans Livraison, puis publiez.");
+          if (ship && ship.mode === "separate" && !Object.keys(ship.dept_fees || {}).length && Number(ship.fee_cents || 0) > Math.floor(lowest * 0.2)) throw new Error("Vos frais de livraison dépassent 20 % du prix de cet article. Baissez-les dans Livraison, puis publiez.");
         }
         progress(22, "Préparation de la fiche produit");
         var searchTags = publish ? await buildSearchTags(task) : [];
@@ -931,7 +931,7 @@
 (function loadBulkProductImport() {
   if (document.querySelector('script[data-valex-bulk-import]')) return;
   var script = document.createElement("script");
-  script.src = "/bulk-product-import.js?v=20261225-bulk1";
+  script.src = "/bulk-product-import.js?v=20261231-dept1";
   script.async = true;
   script.dataset.valexBulkImport = "1";
   document.head.appendChild(script);

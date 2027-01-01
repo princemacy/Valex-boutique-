@@ -3,7 +3,9 @@
 --  2. Chrono de livraison : il suit le délai annoncé par chaque boutique.
 --  3. Connecteur : modifier un prix et masquer un produit, avec accord séparé.
 --  4. Origine privée des produits importés et rappel d'achat à chaque commande payée.
--- Règles conservées : plafond de 20 %, une seule baisse de prix par produit, mêmes règles pour toutes les boutiques.
+--  5. Plafond de 20 % : il ne s'applique plus quand la boutique a réglé ses prix par département.
+--  6. Prix : plusieurs baisses permises ; une promotion s'affiche seulement si l'ancien prix a duré 7 jours.
+-- Ces règles sont les mêmes pour toutes les boutiques, VAlex comprise.
 
 -- ---------- 1. Frais par département ----------
 ALTER TABLE public.shop_delivery DROP CONSTRAINT IF EXISTS shop_delivery_no_department_grid;
@@ -47,7 +49,8 @@ ALTER TABLE public.shop_delivery DROP CONSTRAINT IF EXISTS shop_delivery_departm
 ALTER TABLE public.shop_delivery ADD CONSTRAINT shop_delivery_department_fees_valid
   CHECK (public.valid_department_fees(dept_fees));
 
--- Le plafond de 20 % s'applique au tarif le plus élevé de la grille.
+-- Le plafond de 20 % vaut pour un tarif unique ; une grille par département réglée par le vendeur en est libre.
+-- L'acheteur voit toujours le montant avant de payer. Les frais propres à un article restent plafonnés.
 CREATE OR REPLACE FUNCTION public.assert_product_shipping_fee_cap(p_product uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -78,8 +81,8 @@ BEGIN
   END IF;
 
   IF p.status::text='published' AND p.ship_mode IS NULL THEN
-    SELECT mode,greatest(coalesce(fee_cents,0),public.max_department_fee(dept_fees)) AS fee_cents INTO d FROM public.shop_delivery WHERE shop_id=p.shop_id;
-    IF FOUND AND d.mode='separate' AND coalesce(d.fee_cents,0)>floor(v_min_price::numeric*0.20) THEN
+    SELECT mode,fee_cents,dept_fees INTO d FROM public.shop_delivery WHERE shop_id=p.shop_id;
+    IF FOUND AND d.mode='separate' AND d.dept_fees='{}'::jsonb AND coalesce(d.fee_cents,0)>floor(v_min_price::numeric*0.20) THEN
       RAISE EXCEPTION 'Les frais habituels de la boutique dépassent 20%% du prix de cet article.';
     END IF;
   END IF;
@@ -92,11 +95,9 @@ CREATE OR REPLACE FUNCTION public.enforce_shop_delivery_fee_cap_trigger()
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-DECLARE
-  v_min_price bigint;
-  v_fee bigint := greatest(coalesce(NEW.fee_cents,0),public.max_department_fee(NEW.dept_fees));
+DECLARE v_min_price bigint;
 BEGIN
-  IF NEW.mode='separate' AND v_fee>0 THEN
+  IF NEW.mode='separate' AND NEW.dept_fees='{}'::jsonb AND coalesce(NEW.fee_cents,0)>0 THEN
     SELECT min(coalesce(v.min_price,p.base_price_cents)) INTO v_min_price
       FROM public.products p
       LEFT JOIN LATERAL (
@@ -105,7 +106,7 @@ BEGIN
          WHERE product_id=p.id AND price_cents>0
       ) v ON true
      WHERE p.shop_id=NEW.shop_id AND p.status::text='published' AND p.ship_mode IS NULL;
-    IF v_min_price IS NOT NULL AND v_fee>floor(v_min_price::numeric*0.20) THEN
+    IF v_min_price IS NOT NULL AND NEW.fee_cents>floor(v_min_price::numeric*0.20) THEN
       RAISE EXCEPTION 'Les frais de livraison de la boutique ne peuvent pas dépasser 20%% du prix unitaire le plus bas.';
     END IF;
   END IF;
@@ -118,6 +119,27 @@ CREATE TRIGGER shop_delivery_fee_cap
 BEFORE INSERT OR UPDATE OF shop_id,mode,fee_cents,dept_fees
 ON public.shop_delivery FOR EACH ROW
 EXECUTE FUNCTION public.enforce_shop_delivery_fee_cap_trigger();
+
+CREATE OR REPLACE FUNCTION public.enforce_order_delivery_fee_cap()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  if coalesce(new.subtotal_cents, 0) > 0
+     and coalesce(new.shipping_cents, 0) > floor(new.subtotal_cents::numeric * 0.20)
+     and not exists (
+       select 1 from public.shop_delivery d
+       where d.shop_id = new.shop_id and d.mode = 'separate' and d.dept_fees <> '{}'::jsonb
+         and new.shipping_cents <= greatest(coalesce(d.fee_cents, 0), public.max_department_fee(d.dept_fees))
+     ) then
+    raise exception 'Les frais de livraison ne peuvent pas dépasser 20%% du sous-total des produits.';
+  end if;
+  return new;
+end;
+$function$;
+REVOKE ALL ON FUNCTION public.enforce_order_delivery_fee_cap() FROM PUBLIC, anon, authenticated;
 
 -- ---------- 2. Chrono propre à chaque boutique ----------
 CREATE OR REPLACE FUNCTION private.delivery_label_hours(p_label text)
@@ -644,3 +666,45 @@ DROP TRIGGER IF EXISTS orders_import_purchase ON public.orders;
 CREATE TRIGGER orders_import_purchase
 AFTER INSERT OR UPDATE OF payment_status ON public.orders
 FOR EACH ROW EXECUTE FUNCTION private.notify_import_purchase();
+
+-- ---------- 6. Plusieurs baisses de prix ----------
+CREATE OR REPLACE FUNCTION public.guard_product()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare v_views bigint;
+begin
+  -- Passage réservé aux fonctions de comptage : seul le compteur de vues change.
+  if tg_op = 'UPDATE' and current_setting('valex.count_view', true) = 'on' then
+    v_views := new.views;
+    new := old;
+    new.views := greatest(coalesce(v_views, 0), coalesce(old.views, 0));
+    return new;
+  end if;
+  new.updated_at := now();
+  if not public.is_admin() then
+    if tg_op = 'INSERT' then
+      new.is_demo := false; new.views := 0;
+      -- pas d'« ancien prix » inventé : le prix barré naît seulement d'une vraie baisse
+      new.compare_at_cents := null; new.price_drop_count := 0; new.price_set_at := now();
+    else
+      new.is_demo := old.is_demo; new.views := old.views;
+      if old.status = 'suspended' then new.status := 'suspended'; end if;
+      new.price_drop_count := old.price_drop_count; new.compare_at_cents := old.compare_at_cents; new.price_set_at := old.price_set_at;
+      if new.base_price_cents < old.base_price_cents then
+        new.price_drop_count := old.price_drop_count + 1;
+        -- une baisse ne devient une promo affichée que si l'ancien prix a duré 7 jours ;
+        -- une promo déjà vraie garde son ancien prix si le vendeur baisse encore.
+        if now() - old.price_set_at >= interval '7 days' then new.compare_at_cents := old.base_price_cents; end if;
+        new.price_set_at := now();
+      elsif new.base_price_cents > old.base_price_cents then
+        new.compare_at_cents := null; new.price_set_at := now();
+      end if;
+    end if;
+    if new.status = 'suspended' and (tg_op = 'INSERT' or old.status <> 'suspended') then new.status := 'draft'; end if;
+  end if;
+  if new.status = 'published' and new.published_at is null then new.published_at := now(); end if;
+  return new;
+end $function$;

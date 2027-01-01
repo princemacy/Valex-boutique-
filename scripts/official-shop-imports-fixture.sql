@@ -14,10 +14,12 @@ CREATE TABLE public.shop_delivery(shop_id uuid PRIMARY KEY,mode text DEFAULT 'se
   dept_fees jsonb NOT NULL DEFAULT '{}',zones text,CONSTRAINT shop_delivery_no_department_grid CHECK(dept_fees='{}'::jsonb));
 GRANT SELECT,INSERT,UPDATE ON public.shop_delivery TO authenticated;
 CREATE TABLE public.products(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),shop_id uuid,title text,status text DEFAULT 'draft',is_demo boolean DEFAULT false,
-  base_price_cents bigint,ship_mode text,ship_fee_cents bigint,public_code text,price_drop_count int DEFAULT 0);
+  base_price_cents bigint,ship_mode text,ship_fee_cents bigint,public_code text,price_drop_count int DEFAULT 0,
+  views bigint DEFAULT 0,updated_at timestamptz,compare_at_cents bigint,price_set_at timestamptz DEFAULT now(),published_at timestamptz);
 CREATE TABLE public.product_variants(id uuid DEFAULT gen_random_uuid(),product_id uuid,price_cents bigint);
 CREATE TABLE public.orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),number text,shop_id uuid,status text DEFAULT 'pending',payment_status text DEFAULT 'unpaid',
-  seller_decision text DEFAULT 'pending',delivery_mode text DEFAULT 'delivery',due_by timestamptz);
+  seller_decision text DEFAULT 'pending',delivery_mode text DEFAULT 'delivery',due_by timestamptz,
+  subtotal_cents bigint DEFAULT 0,shipping_cents bigint DEFAULT 0);
 CREATE TABLE public.order_items(order_id uuid,product_id uuid,title text,variant_label text,qty int);
 CREATE TABLE public.notifications(user_id uuid,kind text,title text,body text,data jsonb,dedupe_key text UNIQUE);
 CREATE FUNCTION public.notify_user(p_user uuid,p_kind text,p_title text,p_body text DEFAULT NULL,p_dedupe_key text DEFAULT NULL,p_data jsonb DEFAULT '{}') RETURNS uuid
@@ -32,3 +34,8 @@ CREATE FUNCTION public.valex_product_api_key_create(p_owner_id uuid,p_label text
 CREATE FUNCTION public.valex_product_api_oauth_connection_activate(uuid,text,text,boolean,boolean) RETURNS jsonb LANGUAGE sql AS 'select null::jsonb';
 CREATE FUNCTION private.orders_start_delivery_clock() RETURNS trigger LANGUAGE plpgsql AS 'begin return new; end';
 CREATE TRIGGER orders_start_delivery_clock BEFORE UPDATE OF seller_decision ON public.orders FOR EACH ROW EXECUTE FUNCTION private.orders_start_delivery_clock();
+CREATE FUNCTION public.is_admin() RETURNS boolean LANGUAGE sql AS 'select false';
+CREATE FUNCTION public.guard_product() RETURNS trigger LANGUAGE plpgsql AS 'begin return new; end';
+CREATE TRIGGER guard_product BEFORE INSERT OR UPDATE ON public.products FOR EACH ROW EXECUTE FUNCTION public.guard_product();
+CREATE FUNCTION public.enforce_order_delivery_fee_cap() RETURNS trigger LANGUAGE plpgsql AS 'begin return new; end';
+CREATE TRIGGER orders_delivery_fee_cap BEFORE INSERT OR UPDATE OF subtotal_cents,shipping_cents ON public.orders FOR EACH ROW EXECUTE FUNCTION public.enforce_order_delivery_fee_cap();

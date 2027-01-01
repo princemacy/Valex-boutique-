@@ -20,8 +20,8 @@ const OFFLINE_SHELL = "/";
 const PRECACHE = [
   "/",
   "/android-app-entry.js?v=20261229-route-restore1",
-  "/publication-2-etapes.js?v=20261229-ai-fixes1",
-  "/bulk-product-import.js?v=20261225-bulk1",
+  "/publication-2-etapes.js?v=20261231-dept1",
+  "/bulk-product-import.js?v=20261231-dept1",
   "/app.css?v=20261227-catalog-sort-filter1",
   "/img/b_fond.webp?v=20261222-maincss1",
   "/img/basket.webp?v=20261222-maincss1",

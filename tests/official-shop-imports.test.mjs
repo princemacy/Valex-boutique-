@@ -56,10 +56,21 @@ test("rouvrir puis enregistrer ne perd aucun prix", async () => {
   assert.match(html, /id="dOtherFee"[^>]*value="300"/);
 });
 
-test("le plafond de 20 % vaut aussi pour un seul département", async () => {
-  const { saved, toasts } = await saveDelivery(base, { ...typed, departments: { Ouest: "500" } }, 200000);
-  assert.equal(saved, null);
-  assert.match(toasts[0], /20 %/);
+test("le plafond de 20 % ne vaut que pour un tarif unique", async () => {
+  const grid = await saveDelivery(base, { ...typed, departments: { Ouest: "500" } }, 200000);
+  assert.equal(grid.saved.dept_fees.Ouest, 50000);
+  const single = await saveDelivery(base, { ...typed, "#dF": "500", "#dV": false }, 200000);
+  assert.equal(single.saved, null);
+  assert.match(single.toasts[0], /20 %/);
+  for (const file of ["site/index.html", "site/bulk-product-import.js", "site/publication-2-etapes.js"]) {
+    assert.match(read(file), /!Object\.keys\(\w+\.dept_fees ?\|\| ?\{\}\)\.length/, file);
+  }
+});
+
+test("plusieurs baisses de prix sont permises, sans fausse promotion", () => {
+  assert.doesNotMatch(migration, /déjà baissé le prix/);
+  assert.match(migration, /old\.price_set_at >= interval '7 days'/);
+  assert.match(read("site/index.html"), /l\\'ancien prix a duré au moins 7 jours/);
 });
 
 test("le délai d'un produit importé existe dans le site et dans le chrono", () => {
