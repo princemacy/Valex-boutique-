@@ -344,3 +344,14 @@ test("une clé du connecteur est créée sans limite de durée", () => {
   assert.doesNotMatch(dashboard, /"90 jours"|"180 jours"|expiry\.value/);
   assert.match(dashboard, /sans limite de durée, jusqu’à ce que vous la révoquiez/);
 });
+
+test("un accès inutilisé 90 jours déclenche un rappel, jamais une coupure", () => {
+  const sql = read("supabase/migrations/20270102000000_connector_unused_key_reminder.sql");
+  const emit = sql.slice(sql.indexOf("private.emit_unused_connector_reminders()"), sql.indexOf("-- « Garder »"));
+  assert.match(emit, /interval '90 days'/);
+  assert.match(emit, /'security_connector_unused'/);
+  assert.match(emit, /on conflict \(dedupe_key\) do nothing/);
+  assert.doesNotMatch(emit, /update private\.product_api_keys|revoked_at\s*=\s*now/i);
+  assert.match(sql, /owner_id = v_me and revoked_at is null/);
+  assert.match(dashboard, /rpc\("valex_connector_key_keep", \{ p_key_id: k\.id \}\)/);
+});

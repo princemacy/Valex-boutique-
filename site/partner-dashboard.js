@@ -1170,6 +1170,18 @@
           if (!k.revoked_at && !expired && k.auth_type === "oauth") {
             add(info, el("p", "Connexion liée à votre compte VAlex et à cet assistant. Vous pouvez la révoquer ici.", "partner-muted"));
           }
+          const lastSign = Math.max(...[k.created_at, k.last_used_at, k.kept_at].filter(Boolean).map(value => new Date(value).getTime()));
+          if (!k.revoked_at && !expired && lastSign <= Date.now() - 90 * 86400000) {
+            add(info, el("p", "Cet accès n’a pas servi depuis au moins 90 jours. Gardez-le ou révoquez-le.", "partner-notice warning"));
+            add(top, button("Garder", "btn--primary", async () => {
+              try {
+                const kept = await client.rpc("valex_connector_key_keep", { p_key_id: k.id });
+                if (kept.error) throw kept.error;
+                if (kept.data !== true) throw new Error("Cet accès n’est plus actif.");
+                status(keysCard, "Accès gardé.", "success"); await loadKeys();
+              } catch (e) { status(keysCard, safeError(e), "error"); }
+            }));
+          }
           if (!k.revoked_at && !expired) add(top, button("Révoquer", "btn--quiet", async () => {
             if (!confirm("Révoquer cette clé ? Les connexions qui l’utilisent cesseront immédiatement de fonctionner.")) return;
             try { await request("/v1/keys/" + encodeURIComponent(k.id), "DELETE"); status(keysCard, "Clé révoquée.", "success"); await loadKeys(); }
