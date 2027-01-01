@@ -53,7 +53,11 @@ export function loadLateModules() {
 
 function onRoute() { if (!PUBLIC_ROUTES.has(routeName())) loadLateModules(); }
 
-if (!PUBLIC_ROUTES.has(routeName())) loadLateModules();
+// Une adresse avec des paramètres (assistant, retour de paiement ou de connexion) a besoin de tout.
+// Les seules balises de provenance (utm_, fbclid…) n'en font pas partie.
+const SOURCE_TAG = /^(utm_\w+|fbclid|gclid|ttclid|igshid|ref)$/i;
+const needsAll = [...new URLSearchParams(location.search).keys()].some((key) => !SOURCE_TAG.test(key));
+if (needsAll || !PUBLIC_ROUTES.has(routeName())) loadLateModules();
 else {
   addEventListener("hashchange", onRoute);
   // Un appui dans le bas de l'écran annonce souvent l'ouverture du compte.

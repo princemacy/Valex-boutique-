@@ -1523,5 +1523,5 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **`modules-tardifs.js`** : les modules de compte, de vente et d'administration se chargent après la page publique, ou tout de suite si l'adresse en a besoin. Ajouter un nouveau module de ce genre dans cette liste, pas dans `index.html`.
 - **Cache PWA `v130`** : vérifie les fichiers sans les retélécharger, trois à la fois.
 - **Chargeur Sentry retiré** : la CSP bloquait son programme, il ne remontait rien. Les pannes arrivent par `trace.js`.
-- **Mesure sur 3G simulée** : page visible en 9,1 s au lieu de 10,2 s à la première visite, et en 2,4 s au lieu de 7,5 s ensuite. 250 Ko au lieu de 0 à 6 Ko étaient repris à chaque visite.
+- **Mesure sur 3G simulée** : page visible en 9,1 s au lieu de 10,2 s à la première visite, et en 2,4 s au lieu de 7,5 s ensuite. Une nouvelle visite télécharge 0 à 6 Ko au lieu de 250 Ko.
 - **Reste** : `index.html` pèse 937 Ko (250 Ko compressés) ; c'est le premier frein de la première visite.
