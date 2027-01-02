@@ -1597,3 +1597,7 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Limite connue** : plusieurs clients d'un opérateur mobile peuvent partager la même adresse IP. Le compteur peut donc compter moins que la réalité, jamais plus.
 - **Bandeau** : `ad_home` est en lecture seule ; les comptes connectés ne reçoivent plus d'erreur 429.
 - Remplace la PR 533. **Cache PWA `v137`**.
+
+### Défi VAlex ouvert sans budget réservé (2 janvier 2027)
+- **Exception décidée par la propriétaire** : pour les défis de VAlex seulement (`pay_on_win`), rien n'est bloqué à l'ouverture. Elle recharge plus tard ; le paiement d'un gagnant est refusé tant que le solde est insuffisant.
+- Les autres boutiques réservent toujours leur budget avant l'ouverture.
