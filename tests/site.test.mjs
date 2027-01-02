@@ -32,7 +32,7 @@ test("la page principale charge ses styles et images depuis des assets statiques
   assert.ok(css.includes("--pine:#FF6A00"));
   assert.ok(css.includes(".feed__list:has(>.feed__empty)"));
   assert.ok(sw.includes('"/app.css?v=20261227-catalog-sort-filter1"'));
-  assert.ok(sw.includes("valex-static-v134"));
+  assert.ok(sw.includes("valex-static-v135"));
   assert.ok(headers.includes("/app.css"));
   assert.ok(headers.includes("max-age=86400"));
   assert.ok(headers.includes("/img/*"));
@@ -162,11 +162,18 @@ test("les quatre visuels officiels existent, restent légers et mènent à une p
     const route = ad.targetUrl.replace("/#/", "").split("/")[0];
     assert.ok(html.includes(`'${route}':`) || html.includes(`#\\/${route}(?:`), `page absente : ${route}`);
   }
-  assert.match(sw, /valex-static-v134/);
-  assert.match(sw, /ads\.js\?v=20270101-bandeau1/);
+  assert.match(sw, /valex-static-v135/);
+  assert.match(sw, /ads\.js\?v=20270101-bandeau2/);
   // Une image n'est demandée que juste avant son passage.
   assert.match(ads, /image\.dataset\.src = /);
   assert.match(ads, /function prime\(slide\)/);
+});
+
+test("le bandeau s'affiche même si le serveur refuse la demande", () => {
+  const ads = site("ads.js");
+  const mount = ads.slice(ads.indexOf("export async function mount"), ads.indexOf("export function quote"));
+  assert.ok(mount.indexOf("render(resolveImages(buildAdDisplay([]))") < mount.indexOf("await load()"));
+  assert.doesNotMatch(mount, /host\.hidden = true/);
 });
 
 test("« J'accepte » ouvre une page qui enregistre le choix de visibilité", () => {
@@ -306,7 +313,7 @@ test("le cache hors ligne ne contient aucune donnee Supabase ou privee", () => {
   const precachePaths = [...cacheBlock.matchAll(/"([^"]+)"/g)].map(([, path]) => path.split("?")[0]);
   assert.ok(!precachePaths.some((path) => /^\/(?:wallet|commandes?|orders?|profils?|profiles?)(?:\/|$)/i.test(path)));
   assert.ok(!cacheBlock.includes("/messages/"));
-  assert.match(sw, /valex-static-v134/);
+  assert.match(sw, /valex-static-v135/);
   assert.doesNotMatch(sw, /valex-static-v57/);
   assert.doesNotMatch(sw, /valex-static-v23/);
   assert.doesNotMatch(sw, /valex-static-v89/);
@@ -605,9 +612,9 @@ test("le kreyòl reste la langue initiale sans bouton visible de changement de l
   assert.match(locale, /function setLanguage\(value\)/);
   assert.match(locale, /translateRoot\(document\.body\)/);
   assert.match(locale, /language:\s*language/);
-  assert.match(sw, /valex-static-v134/);
+  assert.match(sw, /valex-static-v135/);
   assert.match(sw, /locale\.js\?v=20270101-visibilite1/);
-  assert.match(worker, /valex-static-v134/);
+  assert.match(worker, /valex-static-v135/);
   assert.match(worker, /locale\.js\?v=20270101-visibilite1/);
 });
 
@@ -1565,7 +1572,7 @@ test("les défis influenceurs à paliers sont reliés au Worker, à Supabase et 
   assert.match(challenge, /influencer_campaign_close/);
   assert.doesNotMatch(challenge, /service_role|SUPABASE_SERVICE_ROLE_KEY|ledger_post|wallet_move/);
   assert.match(sw, /influencer-challenges\.js\?v=20270101-accueil1/);
-  assert.match(sw, /valex-static-v134/);
+  assert.match(sw, /valex-static-v135/);
   assert.match(wrangler, /binding = "MEDIA_BUCKET"/);
   assert.match(wrangler, /bucket_name = "valexboutique"/);
   assert.doesNotMatch(sw, /valex-static-v23/);
@@ -2030,7 +2037,7 @@ test("le Worker relie les outils de publication aux étapes et respecte les droi
 
 test("le service worker invalide le shell antérieur à l’assistant de publication", () => {
   const sw = site("sw.js");
-  assert.match(sw, /valex-static-v134/);
+  assert.match(sw, /valex-static-v135/);
 });
 
 test("le parcours vendeur présente Produit, Variantes puis Vente", () => {
@@ -2148,8 +2155,8 @@ test("les anciens boutons IA du formulaire produit ne sont plus injectés", () =
 test("le Service Worker public est invalidé en version 90", () => {
   const worker = site("_worker.js");
   const sw = site("sw.js");
-  assert.match(worker, /valex-static-v134/);
-  assert.match(sw, /valex-static-v134/);
+  assert.match(worker, /valex-static-v135/);
+  assert.match(sw, /valex-static-v135/);
   assert.doesNotMatch(worker, /valex-static-v70/);
   assert.doesNotMatch(sw, /valex-static-v70/);
 });
@@ -2213,8 +2220,8 @@ test("le panier et les fiches publiques affichent les frais appliqués à l'ache
 
 test("les paramètres de livraison sont mis à jour avec le cache public v90", () => {
   const worker = site("_worker.js"), sw = site("sw.js");
-  assert.match(worker, /valex-static-v134/);
-  assert.match(sw, /valex-static-v134/);
+  assert.match(worker, /valex-static-v135/);
+  assert.match(sw, /valex-static-v135/);
   assert.doesNotMatch(worker, /valex-static-v72/);
   assert.doesNotMatch(sw, /valex-static-v72/);
 });
@@ -2640,7 +2647,7 @@ test("la fiche produit utilise la version du dictionnaire créole et invalide le
   const html = site("index.html");
   const sw = site("sw.js");
   assert.match(html, /locale\.js\?v=20270101-visibilite1/);
-  assert.match(sw, /valex-static-v134/);
+  assert.match(sw, /valex-static-v135/);
   assert.match(sw, /locale\.js\?v=20270101-visibilite1/);
 });
 
@@ -2786,10 +2793,10 @@ test("le HTML, le Worker et le Service Worker servent les mêmes versions de cha
   const animation = site("loading-animations.js");
   assert.ok(html.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(html.includes("loading-animations.js?v=20261226-skeleton-flow1"));
-  assert.ok(sw.includes('const CACHE = "valex-static-v134"'));
+  assert.ok(sw.includes('const CACHE = "valex-static-v135"'));
   assert.ok(sw.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(sw.includes("loading-animations.js?v=20261226-skeleton-flow1"));
-  assert.ok(worker.includes("valex-static-v134"));
+  assert.ok(worker.includes("valex-static-v135"));
   assert.ok(worker.includes("loading-animations.css?v=20261226-skeleton-flow1"));
   assert.ok(worker.includes("loading-animations.js?v=20261226-skeleton-flow1"));
   const start = worker.indexOf("const VALEX_SW_SOURCE=");

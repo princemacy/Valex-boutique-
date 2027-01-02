@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation du shell : nouveau bandeau de l’accueil. Ses images ne sont pas préchargées (réseau lent).
-const CACHE = "valex-static-v134";
+const CACHE = "valex-static-v135";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -38,7 +38,7 @@ const PRECACHE = [
   "/favicon-32.png",
   "/modules-tardifs.js?v=20270101-1",
   "/ads-core.mjs?v=20270101-bandeau1",
-  "/ads.js?v=20270101-bandeau1",
+  "/ads.js?v=20270101-bandeau2",
   "/pwa.js?v=20261220-install-dismiss1",
   "/app-install.css?v=20261229-pwa-suite1",
   "/app-install.js?v=20261229-pwa-suite1",

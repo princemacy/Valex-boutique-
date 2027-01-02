@@ -1566,3 +1566,9 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Image retouchée** : le bas du mot « confiance » était effacé sur « boutique disponible ».
 - **À surveiller** : aucune campagne d'influenceur n'existe encore ; le montant de 25 000 GDS n'est donc couvert par aucune récompense réservée. Seul TikTok est accepté aujourd'hui dans les défis.
 - **Cache PWA `v134`**.
+
+### Bandeau invisible pour les comptes connectés (1er janvier 2027)
+- **Cause** : `ad_home` reçoit 429. Les fonctions de droits appelées pour chaque produit ajoutent chacune une demande au budget du compte (120 par minute).
+- **Réparé sur le site** : les images VAlex s'affichent tout de suite ; les publicités payées s'ajoutent ensuite. Une erreur du serveur ne cache plus le bandeau.
+- **Reste en base** : rendre `ad_home` en lecture seule (migration de la PR 533), sinon les publicités payées des boutiques peuvent encore manquer.
+- **Cache PWA `v135`**.
