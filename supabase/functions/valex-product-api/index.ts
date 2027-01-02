@@ -362,7 +362,7 @@ async function keys(r:Request,path:string,o:string|null){const u=await user(r);i
 const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string,data?:unknown)=>({jsonrpc:"2.0",id,error:{code:c,message:m,...(data===undefined?{}:{data})}});
 const MCP_LEGACY_VERSIONS=["2025-03-26","2025-06-18","2025-11-25"];
 const MCP_VERSIONS=[MCP_CURRENT,...MCP_LEGACY_VERSIONS];
-const SERVER_INFO={name:"valex-product-publishing",version:"2.6.0"};
+const SERVER_INFO={name:"valex-product-publishing",version:"2.6.1"};
 const MCP_INSTRUCTIONS="VAlex : les outils disponibles sont déterminés par les autorisations actives de cette connexion et par les droits actuels du compte dans chaque boutique. L’assistant ne doit jamais présumer qu'une action est permise si l'outil correspondant n'est pas exposé ou si le serveur la refuse. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. La publication est une autorisation distincte réservée au propriétaire de la boutique et reste soumise aux validations VAlex. Les vidéos sont publiées au nom du titulaire du compte après le contrôle automatique VAlex : seulement des vidéos qu’il a le droit d’utiliser, sans filigrane d’une autre plateforme. Ne modifiez, ne supprimez et ne publiez jamais un produit ou une vidéo sans confirmation explicite de l’utilisateur.";
 function availableTools(k:any){
  const tools:any[]=[];
@@ -417,14 +417,14 @@ function availableTools(k:any){
  });
  if(k.scopes.includes("products:update"))tools.push({
   name:"valex_product_variant_update",title:"Modifier une variante produit",
-  description:"Modifie la taille, la couleur, le prix, le stock, les mesures ou les prix par lot d’une variante dans une boutique où le compte détient products.update.",
+  description:"Modifie la taille, la couleur, le prix, le stock, les mesures ou les prix par 3 et par 12 d’une variante. Un produit sans taille ni couleur a aussi une variante unique (voir valex_product_list) : utilisez-la pour ses prix par 3 et par 12. Si vous changez le prix à l’unité, revoyez aussi les prix des lots.",
   annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   inputSchema:{type:"object",properties:{
    product_id:{type:"string",format:"uuid"},variant_id:{type:"string",format:"uuid"},
    size:{type:["string","null"]},color:{type:["string","null"]},price_cents:{type:"integer",minimum:1},
    stock:{type:"integer",minimum:0,maximum:1000000},measures:{type:"object"},
    color_hex:{type:["string","null"],pattern:"^#[0-9A-Fa-f]{6}$"},
-   lot3_cents:{type:["integer","null"],minimum:1},lot12_cents:{type:["integer","null"],minimum:1}
+   lot3_cents:{type:["integer","null"],minimum:1,description:"Prix TOTAL de 3 pièces, en centimes de gourde, inférieur à 3 fois le prix à l’unité. null = aucun."},lot12_cents:{type:["integer","null"],minimum:1,description:"Prix TOTAL de 12 pièces, en centimes de gourde, inférieur à 12 fois le prix à l’unité. null = aucun."}
   },required:["product_id","variant_id"],additionalProperties:false}
  });
  if(k.scopes.includes("products:update"))tools.push({

@@ -397,3 +397,10 @@ test("un lien privé permet d'envoyer une vidéo depuis le téléphone", () => {
   assert.match(page, /name="referrer" content="no-referrer"/);
   assert.doesNotMatch(script, /innerHTML|localStorage/);
 });
+
+test("les prix par 3 et par 12 marchent pour un produit sans taille ni couleur", () => {
+  const sql = read("supabase/migrations/20270102030000_connector_lot_prices_simple_products.sql");
+  assert.match(sql, /NOT p\.has_variants AND \(p_payload \? ''size''/);
+  assert.match(sql, /l3>=u\*3 OR l12>=u\*12 OR l12>l3\*4/);
+  assert.match(api, /Prix TOTAL de 3 pièces/);
+});
