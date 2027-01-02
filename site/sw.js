@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation du shell : photos des produits servies par le site (Cloudflare R2).
-const CACHE = "valex-static-v137";
+const CACHE = "valex-static-v138";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;

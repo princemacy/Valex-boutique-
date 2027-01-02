@@ -5181,96 +5181,105 @@ pcard=function(p,i){
     '<span class="pc-sh">'+(p.shop_founder?'<span class="vf">'+ico('shield',2.2)+'</span>':'')+esc(p.shop_name||'')+(p.shop_city?' · '+esc(p.shop_city):'')+'</span>'+
     '</span></div>';
 };
+/* Un produit affiché à l'écran = une vue, même sans ouvrir sa fiche.
+   La surveillance suit la page elle-même : aucune liste de produits n'a à l'appeler.
+   Les vues partent par lots ; le serveur garde une vue par personne, par produit et par jour. */
 const PRODUCT_CARD_VIEWED=new Set();
 const PRODUCT_CARD_VIEW_TIMERS=new WeakMap();
-const PRODUCT_CARD_VIEW_INFLIGHT=new Set();
-const PRODUCT_CARD_VIEW_DELAY_MS=650;
+const PRODUCT_CARD_VIEW_QUEUE=new Map();
+const PRODUCT_CARD_VIEW_DELAY_MS=200;
 const PRODUCT_CARD_VIEW_THRESHOLD=.35;
+const PRODUCT_CARD_VIEW_FLUSH_MS=2500;
+const PRODUCT_CARD_VIEW_SELECTOR='.pcard[data-p],a[href*="#/produit/"]';
 let PRODUCT_CARD_VIEW_IO=null;
-let PRODUCT_CARD_VIEW_FALLBACK_BOUND=false;
-let PRODUCT_CARD_VIEW_VISIBILITY_BOUND=false;
+let PRODUCT_CARD_VIEW_FLUSH_TIMER=0;
+let PRODUCT_CARD_VIEW_STARTED=false;
+function productCardViewId(card){
+  if(!card||card.closest('.feed,.citem'))return '';
+  if(!card.dataset.p&&!card.querySelector('img'))return '';
+  const raw=card.dataset.p||String(card.getAttribute('href')||'').split('#/produit/')[1]||'';
+  const found=raw.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+  return found?found[0].toLowerCase():'';
+}
 function productCardVisibleRatio(card){
   if(!card||!card.isConnected)return 0;
   const r=card.getBoundingClientRect();
   if(r.width<=0||r.height<=0)return 0;
-  const visibleW=Math.max(0,Math.min(r.right,innerWidth)-Math.max(r.left,0));
-  const visibleH=Math.max(0,Math.min(r.bottom,innerHeight)-Math.max(r.top,0));
+  const visibleW=Math.max(0,Math.min(r.right,window.innerWidth)-Math.max(r.left,0));
+  const visibleH=Math.max(0,Math.min(r.bottom,window.innerHeight)-Math.max(r.top,0));
   return (visibleW*visibleH)/(r.width*r.height);
+}
+async function flushProductCardViews(){
+  clearTimeout(PRODUCT_CARD_VIEW_FLUSH_TIMER);PRODUCT_CARD_VIEW_FLUSH_TIMER=0;
+  const batch=Array.from(PRODUCT_CARD_VIEW_QUEUE).slice(0,60);
+  if(!batch.length)return;
+  batch.forEach(([id])=>PRODUCT_CARD_VIEW_QUEUE.delete(id));
+  if(PRODUCT_CARD_VIEW_QUEUE.size)planProductCardViewFlush();
+  let failure=null;
+  try{
+    const {error}=await sb.rpc('count_product_views',{p_ids:batch.map(([id])=>id),p_visitor:analyticsVisitorId()});
+    failure=error;
+  }catch(error){failure=error;}
+  if(!failure)return;
+  console.warn('[VAlex] comptage des vues à l’écran',failure);
+  batch.forEach(([id,tries])=>{if(tries<2)PRODUCT_CARD_VIEW_QUEUE.set(id,tries+1);});
+  if(PRODUCT_CARD_VIEW_QUEUE.size)planProductCardViewFlush(15000);
+}
+function planProductCardViewFlush(delay){
+  if(!PRODUCT_CARD_VIEW_FLUSH_TIMER)PRODUCT_CARD_VIEW_FLUSH_TIMER=setTimeout(flushProductCardViews,delay||PRODUCT_CARD_VIEW_FLUSH_MS);
 }
 function cancelProductCardView(card){
   const timer=PRODUCT_CARD_VIEW_TIMERS.get(card);
   if(timer){clearTimeout(timer);PRODUCT_CARD_VIEW_TIMERS.delete(card);}
 }
 function scheduleProductCardView(card){
-  const id=String(card&&card.dataset.p||'');
-  if(!id||card.dataset.viewCounted==='1'||PRODUCT_CARD_VIEWED.has(id)||
-    PRODUCT_CARD_VIEW_INFLIGHT.has(id)||PRODUCT_CARD_VIEW_TIMERS.has(card)||
-    document.visibilityState==='hidden'||productCardVisibleRatio(card)<PRODUCT_CARD_VIEW_THRESHOLD)return;
-  const timer=setTimeout(async()=>{
+  const id=productCardViewId(card);
+  if(!id||PRODUCT_CARD_VIEWED.has(id)||PRODUCT_CARD_VIEW_TIMERS.has(card)||document.visibilityState==='hidden')return;
+  PRODUCT_CARD_VIEW_TIMERS.set(card,setTimeout(()=>{
     PRODUCT_CARD_VIEW_TIMERS.delete(card);
-    if(!card.isConnected||document.visibilityState==='hidden'||
-      productCardVisibleRatio(card)<PRODUCT_CARD_VIEW_THRESHOLD||
-      PRODUCT_CARD_VIEWED.has(id)||PRODUCT_CARD_VIEW_INFLIGHT.has(id))return;
-    PRODUCT_CARD_VIEW_INFLIGHT.add(id);
-    let counted=false;
-    try{
-      counted=await countContentView('product',id);
-      if(counted){
-        PRODUCT_CARD_VIEWED.add(id);
-        Array.from(document.querySelectorAll('.pcard[data-p]')).forEach(other=>{if(other.dataset.p===id)other.dataset.viewCounted='1';});
-      }
-    }finally{
-      PRODUCT_CARD_VIEW_INFLIGHT.delete(id);
-      if(!counted&&card.isConnected&&document.visibilityState!=='hidden'&&
-        productCardVisibleRatio(card)>=PRODUCT_CARD_VIEW_THRESHOLD&&Number(card.dataset.viewAttempts||0)<2){
-        card.dataset.viewAttempts=String(Number(card.dataset.viewAttempts||0)+1);
-        setTimeout(()=>scheduleProductCardView(card),2500);
-      }
-    }
-  },PRODUCT_CARD_VIEW_DELAY_MS);
-  PRODUCT_CARD_VIEW_TIMERS.set(card,timer);
+    if(PRODUCT_CARD_VIEWED.has(id)||document.visibilityState==='hidden'||
+      productCardVisibleRatio(card)<PRODUCT_CARD_VIEW_THRESHOLD)return;
+    PRODUCT_CARD_VIEWED.add(id);
+    PRODUCT_CARD_VIEW_QUEUE.set(id,0);
+    planProductCardViewFlush();
+  },PRODUCT_CARD_VIEW_DELAY_MS));
 }
 function scanProductCardViews(){
-  Array.from(document.querySelectorAll('.pcard[data-p]')).forEach(card=>{
+  document.querySelectorAll(PRODUCT_CARD_VIEW_SELECTOR).forEach(card=>{
     if(productCardVisibleRatio(card)>=PRODUCT_CARD_VIEW_THRESHOLD)scheduleProductCardView(card);
     else cancelProductCardView(card);
   });
 }
 function observeProductCardViews(){
-  if(!PRODUCT_CARD_VIEW_VISIBILITY_BOUND){
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='hidden')observeProductCardViews();});
-    PRODUCT_CARD_VIEW_VISIBILITY_BOUND=true;
+  if(!('IntersectionObserver' in window))return scanProductCardViews();
+  if(!PRODUCT_CARD_VIEW_IO){
+    PRODUCT_CARD_VIEW_IO=new IntersectionObserver(entries=>entries.forEach(entry=>{
+      if(entry.isIntersecting&&entry.intersectionRatio>=PRODUCT_CARD_VIEW_THRESHOLD)scheduleProductCardView(entry.target);
+      else cancelProductCardView(entry.target);
+    }),{threshold:[0,PRODUCT_CARD_VIEW_THRESHOLD,.75,1]});
   }
-  const cards=Array.from(document.querySelectorAll('.pcard[data-p]'));
-  if('IntersectionObserver' in window){
-    if(!PRODUCT_CARD_VIEW_IO){
-      PRODUCT_CARD_VIEW_IO=new IntersectionObserver(entries=>entries.forEach(entry=>{
-        const card=entry.target,id=card.dataset.p;
-        if(!id||card.dataset.viewCounted==='1'||PRODUCT_CARD_VIEWED.has(id))return;
-        if(entry.isIntersecting&&entry.intersectionRatio>=PRODUCT_CARD_VIEW_THRESHOLD)scheduleProductCardView(card);
-        else cancelProductCardView(card);
-      }),{threshold:[0,PRODUCT_CARD_VIEW_THRESHOLD,.75,1]});
-    }
-    cards.forEach(card=>{
-      if(card.dataset.viewObserved==='1')return;
-      card.dataset.viewObserved='1';PRODUCT_CARD_VIEW_IO.observe(card);
-    });
-    return;
-  }
-  if(!PRODUCT_CARD_VIEW_FALLBACK_BOUND){
-    let queued=false;
-    const scan=()=>{
-      if(queued)return;queued=true;
-      const run=()=>{queued=false;scanProductCardViews();};
-      if(window.requestAnimationFrame)window.requestAnimationFrame(run);else window.setTimeout(run,16);
-    };
-    window.addEventListener('scroll',scan,{passive:true});
-    window.addEventListener('resize',scan,{passive:true});
-    document.addEventListener('visibilitychange',scan);
-    PRODUCT_CARD_VIEW_FALLBACK_BOUND=true;
-  }
-  scanProductCardViews();
+  document.querySelectorAll(PRODUCT_CARD_VIEW_SELECTOR).forEach(card=>{
+    if(card.dataset.viewObserved==='1'||!productCardViewId(card))return;
+    card.dataset.viewObserved='1';PRODUCT_CARD_VIEW_IO.observe(card);
+  });
 }
+function startProductCardViews(){
+  // Les navigateurs automatiques (tests, robots) ne sont pas des clients.
+  if(PRODUCT_CARD_VIEW_STARTED||navigator.webdriver)return;
+  PRODUCT_CARD_VIEW_STARTED=true;
+  let queued=0;
+  const look=()=>{if(!queued)queued=setTimeout(()=>{queued=0;observeProductCardViews();},150);};
+  if('MutationObserver' in window)new MutationObserver(look).observe(document.body,{childList:true,subtree:true});
+  if(!('IntersectionObserver' in window)){
+    window.addEventListener('scroll',look,{passive:true});
+    window.addEventListener('resize',look,{passive:true});
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='hidden')flushProductCardViews();else scanProductCardViews();
+  });
+  look();
+}
+startProductCardViews();
 bindCards=function(){
   $$('.pcard').forEach(c=>{c.onclick=e=>{ if(e.target.closest('.qadd'))return; go('#/produit/'+c.dataset.p); };
     c.onkeydown=e=>{if(e.key==='Enter')go('#/produit/'+c.dataset.p);};});
