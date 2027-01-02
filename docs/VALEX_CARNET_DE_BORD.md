@@ -1566,3 +1566,12 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Image retouchée** : le bas du mot « confiance » était effacé sur « boutique disponible ».
 - **À surveiller** : aucune campagne d'influenceur n'existe encore ; le montant de 25 000 GDS n'est donc couvert par aucune récompense réservée. Seul TikTok est accepté aujourd'hui dans les défis.
 - **Cache PWA `v134`**.
+
+### Bandeau invisible pour les comptes connectés, et défi VAlex (1er janvier 2027)
+- **Cause du bandeau invisible** : `ad_home` recevait 429. Les fonctions de droits appelées pour chaque produit ajoutaient chacune une demande au budget du compte (120 par minute). `ad_home` est maintenant `STABLE` (lecture seule) et ne compte plus.
+- **Site** : les images VAlex s'affichent tout de suite ; les publicités payées s'ajoutent ensuite. Une erreur du serveur ne cache plus le bandeau.
+- **À surveiller** : toute autre fonction qui écrit et lit beaucoup de produits dans la même demande peut user ce budget de la même façon.
+- **Règles des défis appliquées** : 5 %, publication gratuite, paiement dès la validation, vidéo TikTok, Facebook, Instagram ou YouTube, budget bloqué dès qu'une personne participe et jusqu'à la date limite.
+- **Défi VAlex** : brouillon annoncé « Ouvre bientôt », 10K vues 1 000 GDS, 100K vues 10 000 GDS, 1M vues 25 000 GDS, jusqu'au 31 mars 2027. Il s'ouvre quand la propriétaire réserve 37 800 GDS (36 000 + 5 %).
+- **Reste** : le relevé automatique des vues. Aujourd'hui l'administration saisit les vues à la main.
+- **Cache PWA `v135`**.

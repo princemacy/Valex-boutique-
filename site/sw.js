@@ -9,7 +9,7 @@
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
 // Invalidation du shell : nouveau bandeau de l’accueil. Ses images ne sont pas préchargées (réseau lent).
-const CACHE = "valex-static-v134";
+const CACHE = "valex-static-v135";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
@@ -38,7 +38,7 @@ const PRECACHE = [
   "/favicon-32.png",
   "/modules-tardifs.js?v=20270101-1",
   "/ads-core.mjs?v=20270101-bandeau1",
-  "/ads.js?v=20270101-bandeau1",
+  "/ads.js?v=20270101-bandeau2",
   "/pwa.js?v=20261220-install-dismiss1",
   "/app-install.css?v=20261229-pwa-suite1",
   "/app-install.js?v=20261229-pwa-suite1",
@@ -48,7 +48,7 @@ const PRECACHE = [
   "/notification-prefs.js?v=20261219-email-preferences1",
   "/notification-prefs-core.mjs?v=20261219-email-preferences1",
   "/push-core.mjs?v=20261219-email-preferences1",
-  "/locale.js?v=20270101-visibilite1",
+  "/locale.js?v=20270101-defis1",
   "/account-programs.js?v=20261226-access-manager1",
   "/ambassador-192.svg",
   "/ambassador-512.svg",
@@ -74,7 +74,7 @@ const PRECACHE = [
   "/gestion-acces.webmanifest",
   "/gestion-acces-install.js?v=20261226-access-manager1",
   "/gestion-acces.js?v=20261226-access-manager1",
-  "/influencer-challenges.js?v=20270101-accueil1",
+  "/influencer-challenges.js?v=20270101-defis1",
   "/account-security.js",
   "/partner-dashboard.js?v=20270102-videos1",
   "/partner-dashboard.css?v=20261225-breathing1",
