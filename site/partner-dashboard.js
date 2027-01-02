@@ -1128,6 +1128,7 @@
     const deleteLabel = add(scopes, el("label", "Supprimer des produits")), deleteProductScope = add(deleteLabel, el("input")); deleteProductScope.type = "checkbox"; deleteProductScope.checked = false;
     const mediaDeleteLabel = add(scopes, el("label", "Supprimer des photos (une fiche publiée doit garder une photo approuvée)")), mediaDelete = add(mediaDeleteLabel, el("input")); mediaDelete.type = "checkbox"; mediaDelete.checked = false;
     const publishLabel = add(scopes, el("label", "Publier les produits de mes propres boutiques")), publish = add(publishLabel, el("input")); publish.type = "checkbox"; publish.checked = false;
+    const videoLabel = add(scopes, el("label", "Publier des vidéos de tout genre (contrôle automatique)")), videoScope = add(videoLabel, el("input")); videoScope.type = "checkbox"; videoScope.checked = true;
     add(scopes, el("p", "Les droits de suppression et de publication sont sensibles. Les autorisations du vendeur ou du propriétaire restent vérifiées à chaque action.", "partner-muted"));
     const feedback = add(keysCard, el("p", "", "partner-form-feedback")), list = add(keysCard, el("div", null, "partner-api-key-list"));
     async function loadKeys() {
@@ -1151,7 +1152,8 @@
             "products:delete": "Supprimer des produits",
             "media:delete": "Supprimer des photos",
             "mcp:products:write": "Ancienne autorisation MCP de création",
-            "products:publish": "Publier les produits de mes boutiques"
+            "products:publish": "Publier les produits de mes boutiques",
+            "videos:publish": "Publier des vidéos"
           };
           const connectionType = k.auth_type === "oauth" ? "Connexion OAuth" : "Clé API";
           add(info, el("strong", k.oauth_client_name && k.auth_type === "oauth" ? k.oauth_client_name : k.label));
@@ -1201,6 +1203,7 @@
         if (deleteProductScope.checked) selected.push("products:delete");
         if (mediaDelete.checked) selected.push("media:delete");
         if (publish.checked) selected.push("products:publish");
+        if (videoScope.checked) selected.push("videos:publish");
         if (!selected.length) throw new Error("Sélectionnez au moins une autorisation.");
         if (upload.checked && !createProductScope.checked && !updateProductScope.checked) throw new Error("L’ajout de photos nécessite aussi le droit de créer ou de modifier les produits.");
         if (mediaDelete.checked && !updateProductScope.checked) throw new Error("La suppression de photos nécessite aussi le droit de modifier les produits.");

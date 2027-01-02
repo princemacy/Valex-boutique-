@@ -355,3 +355,28 @@ test("un accès inutilisé 90 jours déclenche un rappel, jamais une coupure", (
   assert.match(sql, /owner_id = v_me and revoked_at is null/);
   assert.match(dashboard, /rpc\("valex_connector_key_keep", \{ p_key_id: k\.id \}\)/);
 });
+
+test("le connecteur publie des vidéos avec les mêmes contrôles que le site", () => {
+  const sql = read("supabase/migrations/20270102010000_connector_videos.sql");
+  const video = read("supabase/functions/valex-connector-video/index.ts");
+  const worker = read("site/_worker.js");
+  for (const name of ["valex_video_post", "valex_video_list", "valex_video_retry"]) {
+    assert.match(api, new RegExp(`name:"${name}"`));
+    assert.match(api, new RegExp(`name==="${name}"&&k\\.scopes\\.includes\\("videos:publish"\\)`));
+  }
+  assert.match(sql, /consume_upload_quota\('video-post', v_owner, false\)/);
+  assert.match(sql, /'role', 'authenticated'/);
+  assert.match(sql, /c\.ticket_expires_at > now\(\)/);
+  assert.match(sql, /revoke all on function public\.valex_product_api_video_create\([^)]*\) from public, anon, authenticated/);
+  assert.match(video, /redirect: "manual"/);
+  assert.match(video, /functions\/v1\/valex-auto-moderate/);
+  assert.doesNotMatch(video, /moderation_status: *"published"/);
+  // La clé de service ne part jamais vers le site : seulement le ticket limité à une vidéo.
+  const upload = video.slice(video.indexOf('ORIGIN + "/api/media/video/upload"'), video.indexOf("body: bytes"));
+  assert.match(upload, /"x-valex-video-ticket": ticket/);
+  assert.doesNotMatch(upload, /SERVICE/);
+  assert.match(worker, /const identity = await r2VideoIdentity\(request\);/);
+  assert.match(worker, /return row && row\.id === id \? row : null;/);
+  assert.match(consentScript, /allow_videos: byId\("allow-videos"\)\.checked/);
+  assert.match(dashboard, /selected\.push\("videos:publish"\)/);
+});

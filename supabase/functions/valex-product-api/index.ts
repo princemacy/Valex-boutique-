@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")!, SERVICE=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, ANON=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
-const admin=createClient(SUPABASE_URL,SERVICE,{auth:{persistSession:false}}), SCOPES=["products:read:public","products:read:owned","products:read:delegated","mcp:products:read","products:create","products:update","products:delete","media:upload","media:delete","mcp:products:write","products:publish"], MCP_LEGACY="2025-03-26", MCP_CURRENT="2026-07-28";
+const admin=createClient(SUPABASE_URL,SERVICE,{auth:{persistSession:false}}), SCOPES=["products:read:public","products:read:owned","products:read:delegated","mcp:products:read","products:create","products:update","products:delete","media:upload","media:delete","mcp:products:write","products:publish","videos:publish"], MCP_LEGACY="2025-03-26", MCP_CURRENT="2026-07-28";
 const MAX_PRODUCT_IMAGE_BYTES=3*1024*1024;
 const MCP_RESOURCE="https://valexboutique.store/api/product/mcp";
 const MCP_RESOURCE_METADATA="https://valexboutique.store/.well-known/oauth-protected-resource/api/product/mcp";
@@ -63,16 +63,17 @@ async function oauthConnectionActivate(r:Request,o:string|null){
  if(!account)return fail("Connectez-vous à VAlex pour autoriser l’assistant.",401,"authentication_required",o);
  const body:any=await r.json().catch(()=>null);
  const authorizationId=typeof body?.authorization_id==="string"?body.authorization_id.trim():"";
- const allowCreate=body?.allow_create===true,allowPublish=body?.allow_publish===true,allowUpdate=body?.allow_update===true;
+ const allowCreate=body?.allow_create===true,allowPublish=body?.allow_publish===true,allowUpdate=body?.allow_update===true,allowVideos=body?.allow_videos===true;
  if(authorizationId.length<12||authorizationId.length>256)return fail("Demande d’autorisation OAuth invalide.",400,"invalid_authorization_id",o);
  if(body?.allow_create!==undefined&&typeof body.allow_create!=="boolean")return fail("Choix de création invalide.",400,"invalid_permission_choice",o);
  if(body?.allow_publish!==undefined&&typeof body.allow_publish!=="boolean")return fail("Choix de publication invalide.",400,"invalid_permission_choice",o);
+ if(body?.allow_videos!==undefined&&typeof body.allow_videos!=="boolean")return fail("Choix de vidéo invalide.",400,"invalid_permission_choice",o);
  if(body?.allow_update!==undefined&&typeof body.allow_update!=="boolean")return fail("Choix de modification invalide.",400,"invalid_permission_choice",o);
  if(allowPublish&&!allowCreate)return fail("Pour autoriser la publication, autorisez aussi la création des brouillons.",400,"publication_requires_creation_scope",o);
  const raw="vax_live_"+b64(crypto.getRandomValues(new Uint8Array(32)));
  const{data,error}=await admin.rpc("valex_product_api_oauth_connection_activate",{
   p_owner_id:account.id,p_authorization_id:authorizationId,p_key_hash:await hash(raw),
-  p_allow_create:allowCreate,p_allow_publish:allowPublish,p_allow_update:allowUpdate
+  p_allow_create:allowCreate,p_allow_publish:allowPublish,p_allow_update:allowUpdate,p_allow_videos:allowVideos
  });
  if(error){
   const status=error.code==="42501"?403:error.code==="22023"?400:error.code==="23514"?409:503;
@@ -361,8 +362,8 @@ async function keys(r:Request,path:string,o:string|null){const u=await user(r);i
 const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string,data?:unknown)=>({jsonrpc:"2.0",id,error:{code:c,message:m,...(data===undefined?{}:{data})}});
 const MCP_LEGACY_VERSIONS=["2025-03-26","2025-06-18","2025-11-25"];
 const MCP_VERSIONS=[MCP_CURRENT,...MCP_LEGACY_VERSIONS];
-const SERVER_INFO={name:"valex-product-publishing",version:"2.4.0"};
-const MCP_INSTRUCTIONS="VAlex : les outils disponibles sont déterminés par les autorisations actives de cette connexion et par les droits actuels du compte dans chaque boutique. L’assistant ne doit jamais présumer qu'une action est permise si l'outil correspondant n'est pas exposé ou si le serveur la refuse. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. La publication est une autorisation distincte réservée au propriétaire de la boutique et reste soumise aux validations VAlex. Ne modifiez, ne supprimez et ne publiez jamais un produit sans confirmation explicite de l’utilisateur.";
+const SERVER_INFO={name:"valex-product-publishing",version:"2.5.0"};
+const MCP_INSTRUCTIONS="VAlex : les outils disponibles sont déterminés par les autorisations actives de cette connexion et par les droits actuels du compte dans chaque boutique. L’assistant ne doit jamais présumer qu'une action est permise si l'outil correspondant n'est pas exposé ou si le serveur la refuse. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. La publication est une autorisation distincte réservée au propriétaire de la boutique et reste soumise aux validations VAlex. Les vidéos sont publiées au nom du titulaire du compte après le contrôle automatique VAlex : seulement des vidéos qu’il a le droit d’utiliser, sans filigrane d’une autre plateforme. Ne modifiez, ne supprimez et ne publiez jamais un produit ou une vidéo sans confirmation explicite de l’utilisateur.";
 function availableTools(k:any){
  const tools:any[]=[];
  if(k.scopes.includes("mcp:products:read")||k.scopes.includes("products:read:delegated"))tools.push({
@@ -477,7 +478,54 @@ function availableTools(k:any){
   annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   inputSchema:{type:"object",properties:{product_id:{type:"string",format:"uuid"}},required:["product_id"],additionalProperties:false}
  });
+ if(k.scopes.includes("videos:publish"))tools.push({
+  name:"valex_video_post",title:"Publier une vidéo",
+  description:"Publie une vidéo de tout genre dans le fil VAlex, au nom du titulaire du compte : présentation, conseil, annonce, événement, démonstration, promotion ou vidéo d’un produit. VAlex la télécharge depuis un lien public https donnant directement le fichier (MP4, WebM ou MOV, 30 Mo maximum), la contrôle, puis la met en ligne si elle est acceptée. Une vidéo avec le filigrane d’une autre plateforme (TikTok, CapCut, Instagram…) est refusée. Si le statut est pending, vérifiez avec valex_video_list.",
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:true},
+  inputSchema:{type:"object",properties:{
+   video_url:{type:"string",pattern:"^https://",maxLength:2000,description:"Lien direct du fichier vidéo, pas la page qui le montre."},
+   title:{type:"string",minLength:3,maxLength:100,description:"Facultatif : VAlex propose un titre si absent."},
+   caption:{type:"string",maxLength:1000},
+   shop_id:{type:"string",format:"uuid",description:"Facultatif : boutique à associer à la vidéo."},
+   product_id:{type:"string",format:"uuid",description:"Facultatif : produit publié, sans vidéo, clairement montré dans la vidéo. Sans ce champ, la vidéo est générale."},
+   idempotency_key:{type:"string",minLength:8,maxLength:128,description:"Identifiant unique de cet envoi, pour ne jamais publier deux fois."}
+  },required:["video_url","idempotency_key"],additionalProperties:false}
+ },{
+  name:"valex_video_list",title:"Lister mes vidéos",
+  description:"Liste les vidéos du compte avec leur statut (pending, published, rejected, quarantined), la raison du contrôle, les vues et le lien.",
+  annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{post_id:{type:"string",format:"uuid"},limit:{type:"integer",minimum:1,maximum:50},offset:{type:"integer",minimum:0}},additionalProperties:false}
+ },{
+  name:"valex_video_retry",title:"Relancer le contrôle d’une vidéo",
+  description:"Relance le contrôle d’une vidéo envoyée par ce connecteur et restée en attente après une panne technique. Ne change pas une décision déjà prise.",
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  inputSchema:{type:"object",properties:{post_id:{type:"string",format:"uuid"}},required:["post_id"],additionalProperties:false}
+ });
  return tools;
+}
+async function videoWork(key:any,payload:Record<string,unknown>){
+ const work=fetch(SUPABASE_URL+"/functions/v1/valex-connector-video",{
+  method:"POST",headers:{"Authorization":"Bearer "+SERVICE,"apikey":SERVICE,"Content-Type":"application/json"},
+  body:JSON.stringify({...payload,key_id:key.id})
+ }).then(async response=>({status:response.status,body:await response.json()})).catch(()=>apiError("La publication de la vidéo est momentanément indisponible.","video_service_unavailable",503));
+ (globalThis as any).EdgeRuntime?.waitUntil?.(work);
+ let timer:any;
+ const slow=new Promise<any>(resolve=>{timer=setTimeout(()=>resolve({status:202,body:{object:"valex.video",status:"pending",
+  message:"La vidéo est encore en cours d’envoi ou de contrôle. Vérifiez avec valex_video_list dans une minute ; ne l’envoyez pas avec un autre identifiant."}}),50000)});
+ const answer=await Promise.race([work,slow]);clearTimeout(timer);return answer;
+}
+async function postVideo(key:any,args:any){
+ const title=String(args.title||"").trim(),caption=String(args.caption||"").trim(),idem=String(args.idempotency_key||"");
+ if(!/^[A-Za-z0-9._:-]{8,128}$/.test(idem))return apiError("Ajoutez un idempotency_key unique (8 à 128 caractères).","idempotency_key_required");
+ if((title&&(title.length<3||title.length>100))||caption.length>1000)return apiError("Le titre doit avoir 3 à 100 caractères et la description 1000 au maximum.","invalid_video_payload");
+ for(const id of [args.shop_id,args.product_id])if(id!==undefined&&!/^[0-9a-f-]{36}$/i.test(String(id)))return apiError("Identifiant de boutique ou de produit invalide.","invalid_identifier");
+ return videoWork(key,{action:"post",video_url:String(args.video_url||""),title,caption,shop_id:args.shop_id,product_id:args.product_id,idempotency_key:idem});
+}
+async function listVideos(key:any,args:any){
+ const limit=Number(args.limit??20),offset=Number(args.offset??0);
+ if(args.post_id!==undefined&&!/^[0-9a-f-]{36}$/i.test(String(args.post_id)))return apiError("Identifiant de vidéo invalide.","invalid_video_id");
+ if(!Number.isInteger(limit)||limit<1||limit>50||!Number.isInteger(offset)||offset<0)return apiError("Pagination invalide.","invalid_pagination");
+ return ownerProductRpc("valex_product_api_video_list",{p_api_key_id:key.id,p_post_id:args.post_id??null,p_limit:limit,p_offset:offset},"video_list");
 }
 async function runMcpTool(name:string,args:any,k:any){
  let found:any=null;
@@ -522,6 +570,14 @@ async function runMcpTool(name:string,args:any,k:any){
   found=await removeProductImage(k,String(args.product_id||""),String(args.image_id||""));await log(k,null,"mcp:valex_product_remove_image",found.status);
  }else if(name==="valex_product_publish"&&k.scopes.includes("products:publish")){
   found=await publishProduct(k,String(args.product_id||""));await log(k,null,"mcp:valex_product_publish",found.status);
+ }
+ else if(name==="valex_video_post"&&k.scopes.includes("videos:publish")){
+  found=await postVideo(k,args);await log(k,null,"mcp:valex_video_post",found.status);
+ }else if(name==="valex_video_list"&&k.scopes.includes("videos:publish")){
+  found=await listVideos(k,args);await log(k,null,"mcp:valex_video_list",found.status);
+ }else if(name==="valex_video_retry"&&k.scopes.includes("videos:publish")){
+  found=/^[0-9a-f-]{36}$/i.test(String(args.post_id||""))?await videoWork(k,{action:"retry",post_id:args.post_id}):apiError("Identifiant de vidéo invalide.","invalid_video_id");
+  await log(k,null,"mcp:valex_video_retry",found.status);
  }
  return found;
 }
@@ -709,7 +765,7 @@ if(p==="/oauth/connection/activate"&&r.method==="POST"){
 }
 const personalMcpMatch=p.match(/^\/mcp\/([0-9a-f-]{36})$/i);
 if(personalMcpMatch&&r.method==="POST"){
- const a=await keyAuth(r,["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish"],o);if(a.response)return a.response;
+ const a=await keyAuth(r,["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish","videos:publish"],o);if(a.response)return a.response;
  if(String(a.key.id).toLowerCase()!==personalMcpMatch[1].toLowerCase())
   return fail("Cette adresse MCP appartient à une autre clé de connexion.",403,"personal_connection_mismatch",o);
  return await mcp(r,{...a.key,raw_key:bearer(r)||r.headers.get("x-valex-api-key")||""},o)
@@ -722,7 +778,7 @@ if(p==="/mcp"&&r.method==="POST"){
  // OAuth is the primary sign-in path. Legacy personal API keys remain a backward-compatible option.
  const token=bearer(r),legacy=r.headers.get("x-valex-api-key")||"";
  if((token&&token.startsWith("vax_live_"))||legacy){
-  const a=await keyAuth(r,["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish"],o);
+  const a=await keyAuth(r,["mcp:products:read","products:read:delegated","mcp:products:write","products:create","products:update","products:delete","media:upload","media:delete","products:publish","videos:publish"],o);
   if(a.response)return a.response;
   return await mcp(r,{...a.key,raw_key:token||legacy},o);
  }
