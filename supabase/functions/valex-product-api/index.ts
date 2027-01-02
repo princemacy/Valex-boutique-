@@ -362,7 +362,7 @@ async function keys(r:Request,path:string,o:string|null){const u=await user(r);i
 const result=(id:unknown,r:unknown)=>({jsonrpc:"2.0",id,result:r}),error=(id:unknown,c:number,m:string,data?:unknown)=>({jsonrpc:"2.0",id,error:{code:c,message:m,...(data===undefined?{}:{data})}});
 const MCP_LEGACY_VERSIONS=["2025-03-26","2025-06-18","2025-11-25"];
 const MCP_VERSIONS=[MCP_CURRENT,...MCP_LEGACY_VERSIONS];
-const SERVER_INFO={name:"valex-product-publishing",version:"2.5.0"};
+const SERVER_INFO={name:"valex-product-publishing",version:"2.6.0"};
 const MCP_INSTRUCTIONS="VAlex : les outils disponibles sont déterminés par les autorisations actives de cette connexion et par les droits actuels du compte dans chaque boutique. L’assistant ne doit jamais présumer qu'une action est permise si l'outil correspondant n'est pas exposé ou si le serveur la refuse. Les descriptions de produits doivent être rédigées en kreyòl ayisyen. La publication est une autorisation distincte réservée au propriétaire de la boutique et reste soumise aux validations VAlex. Les vidéos sont publiées au nom du titulaire du compte après le contrôle automatique VAlex : seulement des vidéos qu’il a le droit d’utiliser, sans filigrane d’une autre plateforme. Ne modifiez, ne supprimez et ne publiez jamais un produit ou une vidéo sans confirmation explicite de l’utilisateur.";
 function availableTools(k:any){
  const tools:any[]=[];
@@ -491,6 +491,16 @@ function availableTools(k:any){
    idempotency_key:{type:"string",minLength:8,maxLength:128,description:"Identifiant unique de cet envoi, pour ne jamais publier deux fois."}
   },required:["video_url","idempotency_key"],additionalProperties:false}
  },{
+  name:"valex_video_upload_link",title:"Envoyer une vidéo depuis le téléphone",
+  description:"Crée un lien VAlex privé à donner à la personne quand sa vidéo est dans son téléphone ou son ordinateur. Elle ouvre le lien, choisit sa vidéo (MP4, WebM ou MOV, 30 Mo maximum) et VAlex la contrôle avant de la publier. Le lien sert une seule fois et expire après 30 minutes. Ne le donnez qu’au titulaire du compte. Vérifiez ensuite avec valex_video_list.",
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
+  inputSchema:{type:"object",properties:{
+   title:{type:"string",minLength:3,maxLength:100,description:"Facultatif : VAlex propose un titre si absent."},
+   caption:{type:"string",maxLength:1000},
+   shop_id:{type:"string",format:"uuid",description:"Facultatif : boutique à associer à la vidéo."},
+   product_id:{type:"string",format:"uuid",description:"Facultatif : produit publié, sans vidéo, clairement montré dans la vidéo."}
+  },additionalProperties:false}
+ },{
   name:"valex_video_list",title:"Lister mes vidéos",
   description:"Liste les vidéos du compte avec leur statut (pending, published, rejected, quarantined), la raison du contrôle, les vues et le lien.",
   annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
@@ -520,6 +530,41 @@ async function postVideo(key:any,args:any){
  if((title&&(title.length<3||title.length>100))||caption.length>1000)return apiError("Le titre doit avoir 3 à 100 caractères et la description 1000 au maximum.","invalid_video_payload");
  for(const id of [args.shop_id,args.product_id])if(id!==undefined&&!/^[0-9a-f-]{36}$/i.test(String(id)))return apiError("Identifiant de boutique ou de produit invalide.","invalid_identifier");
  return videoWork(key,{action:"post",video_url:String(args.video_url||""),title,caption,shop_id:args.shop_id,product_id:args.product_id,idempotency_key:idem});
+}
+const randomSecret=(prefix:string)=>prefix+b64(crypto.getRandomValues(new Uint8Array(32)));
+async function videoUploadLink(key:any,args:any){
+ const title=String(args.title||"").trim(),caption=String(args.caption||"").trim();
+ for(const id of [args.shop_id,args.product_id])if(id!==undefined&&!/^[0-9a-f-]{36}$/i.test(String(id)))return apiError("Identifiant de boutique ou de produit invalide.","invalid_identifier");
+ const secret=randomSecret("vvl_");
+ const made=await ownerProductRpc("valex_product_api_video_link_create",{p_api_key_id:key.id,p_shop_id:args.shop_id??null,p_product_id:args.product_id??null,
+  p_title:title||null,p_caption:caption||null,p_token_hash:await hash(secret)},"video_link");
+ if(made.status!==200)return made;
+ // Le secret est après le # : il n’est jamais écrit dans les journaux du site.
+ return{status:201,body:{object:"valex.video_upload_link",upload_url:"https://valexboutique.store/envoi-video#"+secret,expires_at:(made.body as any)?.expires_at,
+  message:"Donnez ce lien à la personne. Il sert une seule fois, pendant 30 minutes."}};
+}
+// Routes de la page d’envoi : le secret du lien remplace la connexion.
+async function videoUploadPage(r:Request,step:string,o:string|null){
+ if(o&&o!=="https://valexboutique.store")return fail("Origine non autorisée.",403,"origin_not_allowed",o);
+ const bytes=await readBounded(r,2048);
+ let body:any=null;try{if(bytes)body=JSON.parse(new TextDecoder().decode(bytes));}catch(_){body=null;}
+ const secret=String(body?.token||"");
+ if(!/^vvl_[A-Za-z0-9_-]{43}$/.test(secret))return fail("Lien d’envoi invalide.",400,"invalid_upload_link",o);
+ const tokenHash=await hash(secret);
+ const refused=(e:any)=>fail(String(e?.code||"").startsWith("PT4")?"Trop de vidéos envoyées pour le moment. Réessayez plus tard.":String(e?.message||"Envoi refusé.").slice(0,220),String(e?.code||"").startsWith("PT4")?429:403,"video_upload_refused",o);
+ const info=async()=>{const{data}=await admin.rpc("valex_connector_video_link_info",{p_token_hash:tokenHash});return data;};
+ if(step==="info"){const data=await info();return data?out(data,200,o):fail("Ce lien n’existe pas ou a expiré. Demandez-en un nouveau à votre assistant.",404,"upload_link_not_found",o);}
+ if(step==="start"){
+  const extension=String(body?.extension||"");
+  if(!["mp4","webm","mov"].includes(extension))return fail("Utilisez une vidéo MP4, WebM ou MOV.",415,"unsupported_video_type",o);
+  const ticket=randomSecret("vvt_");
+  const{data,error}=await admin.rpc("valex_connector_video_link_start",{p_token_hash:tokenHash,p_extension:extension,p_ticket_hash:await hash(ticket)});
+  return error||!data?.post_id?refused(error):out({post_id:data.post_id,ticket},200,o);
+ }
+ const{data,error}=await admin.rpc("valex_connector_video_link_finish",{p_token_hash:tokenHash,p_ticket:String(body?.ticket||"")});
+ if(error||!data?.post_id)return refused(error);
+ await videoWork({id:data.key_id},{action:"moderate",post_id:data.post_id,ticket:String(body.ticket)});
+ return out(await info(),200,o);
 }
 async function listVideos(key:any,args:any){
  const limit=Number(args.limit??20),offset=Number(args.offset??0);
@@ -573,6 +618,8 @@ async function runMcpTool(name:string,args:any,k:any){
  }
  else if(name==="valex_video_post"&&k.scopes.includes("videos:publish")){
   found=await postVideo(k,args);await log(k,null,"mcp:valex_video_post",found.status);
+ }else if(name==="valex_video_upload_link"&&k.scopes.includes("videos:publish")){
+  found=await videoUploadLink(k,args);await log(k,null,"mcp:valex_video_upload_link",found.status);
  }else if(name==="valex_video_list"&&k.scopes.includes("videos:publish")){
   found=await listVideos(k,args);await log(k,null,"mcp:valex_video_list",found.status);
  }else if(name==="valex_video_retry"&&k.scopes.includes("videos:publish")){
@@ -685,6 +732,8 @@ Deno.serve(async(r:Request)=>{const o=r.headers.get("origin"),u=new URL(r.url),p
  const idem=r.headers.get("idempotency-key")||"";
  const f=await createProduct(a.key,body,idem);await log(a.key,null,"rest:product_create",f.status);return out(f.body,f.status,o);
 }
+const videoUploadMatch=p.match(/^\/v1\/video-upload\/(info|start|finish)$/);
+if(videoUploadMatch&&r.method==="POST")return await videoUploadPage(r,videoUploadMatch[1],o);
 if(p==="/v1/shops"&&r.method==="GET"){
  const a=await keyAuth(r,["products:read:public","products:read:owned","products:read:delegated","mcp:products:read","products:create","products:update","products:delete","media:upload","media:delete","mcp:products:write","products:publish"],o);if(a.response)return a.response;
  const f=await listShops(a.key);await log(a.key,null,"rest:shop_list",f.status);return out(f.body,f.status,o);

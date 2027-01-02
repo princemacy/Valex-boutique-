@@ -302,3 +302,4 @@ Requires `videos:publish`, granted separately on the consent page or when creati
 - `valex_video_post`: posts a general video, or a product video when `product_id` is set. VAlex downloads `video_url` (direct public HTTPS link, MP4/WebM/MOV, 30 MB maximum), runs the same automatic review as the site, then publishes it only if accepted. `idempotency_key` is required.
 - `valex_video_list`: lists the account's videos with status, review reason, views and link.
 - `valex_video_retry`: restarts a review interrupted by a technical failure. It never changes an existing decision.
+- `valex_video_upload_link`: returns a private, single-use page (30 minutes) where the account holder picks a video stored on their phone. Same limits and automatic review.
