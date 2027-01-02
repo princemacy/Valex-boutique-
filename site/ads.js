@@ -13,7 +13,7 @@ import {
   newIdempotencyKey,
   validateCampaignInput,
   VALEX_HOUSE_ADS,
-} from "./ads-core.mjs";
+} from "./ads-core.mjs?v=20270101-bandeau1";
 
 const AD_PENDING_KEY = "valex_ad_payment_pending_v1";
 
@@ -110,10 +110,16 @@ function adSlide(doc, ad, index, total) {
 
   const image = doc.createElement("img");
   image.className = "adslide__img";
-  image.src = ad.imageUrl || ad.imagePath;
+  // Réseau lent : l'image n'est demandée que juste avant son passage (voir `prime`).
+  image.dataset.src = ad.imageUrl || ad.imagePath;
+  if (ad.imagePathSmall) {
+    image.width = 1440;
+    image.height = 810;
+    image.sizes = "(min-width:900px) 1200px, 68vw";
+    image.dataset.srcset = ad.imagePathSmall + " 800w, " + ad.imagePath + " 1440w";
+  }
   image.alt = String(ad.title || "Publicité VAlex") + attribution;
   image.decoding = "async";
-  image.loading = index === 0 ? "eager" : "lazy";
   if ("fetchPriority" in image) image.fetchPriority = index === 0 ? "high" : "auto";
   card.appendChild(image);
   return card;
@@ -127,6 +133,7 @@ const AD_CSS = `
 .adrotor:focus-visible{outline:2px solid var(--pine);outline-offset:-2px}
 .adrotor>.adslide{grid-area:1/1;width:100%;flex:none;border:0;border-radius:0;box-shadow:none;opacity:0;visibility:hidden;transform:translateX(5%) scale(1.02);transition:opacity .6s ease,transform .6s ease,visibility 0s .6s}
 .adrotor>.adslide.is-on{opacity:1;visibility:visible;transform:none;transition:opacity .6s ease,transform .6s ease}
+.adslide__img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain}
 .adrotor>.adslide.is-off{transform:translateX(-5%)}
 .cathead{margin:22px 0 0}
 .cathead+.catgrid{margin-top:12px}
@@ -157,12 +164,26 @@ function addCategoryTitle(host, doc) {
   grid.parentNode.insertBefore(head, grid);
 }
 
+// Demande l'image d'une diapositive. Rend vrai lorsqu'elle est prête (ou en échec).
+function prime(slide) {
+  const image = slide?.querySelector?.("img");
+  if (!image) return true;
+  if (image.dataset.src) {
+    if (image.dataset.srcset) image.srcset = image.dataset.srcset;
+    image.src = image.dataset.src;
+    delete image.dataset.src;
+    delete image.dataset.srcset;
+  }
+  return image.complete;
+}
+
 function startRotor(rotor, slides, doc) {
   const win = doc.defaultView;
   let active = 0, timer = 0, startX = null, swiped = false;
 
   const show = (next) => {
     const index = (next + slides.length) % slides.length;
+    prime(slides[index]);
     slides.forEach((slide, i) => {
       const on = i === index;
       slide.classList.toggle("is-on", on);
@@ -176,9 +197,12 @@ function startRotor(rotor, slides, doc) {
   const play = () => {
     stop();
     if (slides.length < 2 || !win) return;
+    // La suivante se prépare pendant que celle-ci est affichée.
+    setTimeout(() => { if (rotor.isConnected && !doc.hidden) prime(slides[(active + 1) % slides.length]); }, AD_DELAY / 2);
     timer = setTimeout(() => {
       if (!rotor.isConnected) return; // page quittée : on arrête
-      if (!doc.hidden) show(active + 1);
+      // On ne passe jamais à une image encore vide : on attend le tour suivant.
+      if (!doc.hidden && prime(slides[(active + 1) % slides.length])) show(active + 1);
       play();
     }, AD_DELAY);
   };
