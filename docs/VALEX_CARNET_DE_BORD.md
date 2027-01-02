@@ -1541,3 +1541,5 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Décision de la propriétaire** : le délai annoncé passe de « 1 à 3 semaines » à « 3 à 15 jours ». Le chrono le compte comme 15 jours (360 h). Migration `20270101100000`. Sans elle, le chrono retombait sur 72 h.
 - **Vente par lot** : le choix « Par lot » est ajouté. La fiche affiche le nombre d'articles dans le lot et le prix de chacun (`sell_unit = lot`, `units_per_pack`).
 - **Descriptions** : le délai de livraison n'y est plus écrit, la fiche le montre déjà.
+- **Page boutique** : la présentation est maintenant juste sous le nom. La fiche confiance s'affichait deux ou trois fois quand la page se dessinait plusieurs fois ; elle est unique.
+- **Fiche produit** : « Une seule pièce : Lo 60… » est remplacé par « 1 lot = 60 pièces » pour les ventes par lot.
