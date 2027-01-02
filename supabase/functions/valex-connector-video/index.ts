@@ -158,7 +158,10 @@ Deno.serve(async (req: Request) => {
   let work: Promise<Answer>;
   if (input.action === "post") work = post(input);
   else if (input.action === "retry" && UUID.test(String(input.post_id || ""))) work = retry(input);
-  else return json(fail("Action inconnue.", "invalid_action"));
+  else if (input.action === "moderate" && UUID.test(String(input.post_id || "")) && /^vvt_[A-Za-z0-9_-]{43}$/.test(String(input.ticket || ""))) {
+    // Fichier déjà envoyé depuis la page du lien privé.
+    work = moderate(input.key_id, input.post_id, input.ticket);
+  } else return json(fail("Action inconnue.", "invalid_action"));
   const safe = work.catch((error) => {
     console.error("[VALEX_CONNECTOR_VIDEO]", String((error as Error).message || error));
     return fail("La publication de la vidéo a échoué.", "video_failed", 503);

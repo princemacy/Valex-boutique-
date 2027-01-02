@@ -380,3 +380,20 @@ test("le connecteur publie des vidéos avec les mêmes contrôles que le site", 
   assert.match(consentScript, /allow_videos: byId\("allow-videos"\)\.checked/);
   assert.match(dashboard, /selected\.push\("videos:publish"\)/);
 });
+
+test("un lien privé permet d'envoyer une vidéo depuis le téléphone", () => {
+  const sql = read("supabase/migrations/20270102020000_connector_video_links.sql");
+  const page = read("site/envoi-video.html"), script = read("site/envoi-video.js");
+  assert.match(api, /name:"valex_video_upload_link"/);
+  assert.match(api, /envoi-video#"\+secret/);
+  assert.match(api, /video-upload\\\/\(info\|start\|finish\)/);
+  assert.match(sql, /interval '30 minutes'/);
+  assert.match(sql, /l\.finished_at is not null or l\.expires_at <= now\(\)/);
+  assert.match(sql, /valex_connector_video_ticket\(p_ticket\)->>'id'\) is distinct from l\.post_id::text/);
+  for (const name of ["link_info(text)", "link_start(text,text,text)", "link_finish(text,text)"]) {
+    assert.ok(sql.includes(`revoke all on function public.valex_connector_video_${name} from public, anon, authenticated`));
+  }
+  assert.match(page, /name="robots" content="noindex,nofollow"/);
+  assert.match(page, /name="referrer" content="no-referrer"/);
+  assert.doesNotMatch(script, /innerHTML|localStorage/);
+});
