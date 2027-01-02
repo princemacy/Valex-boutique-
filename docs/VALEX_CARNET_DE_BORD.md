@@ -1572,3 +1572,8 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Réparé sur le site** : les images VAlex s'affichent tout de suite ; les publicités payées s'ajoutent ensuite. Une erreur du serveur ne cache plus le bandeau.
 - **Reste en base** : rendre `ad_home` en lecture seule (migration de la PR 533), sinon les publicités payées des boutiques peuvent encore manquer.
 - **Cache PWA `v135`**.
+
+### Quota de photos de la boutique officielle (2 janvier 2027)
+- **Décision de la propriétaire** : la boutique officielle VAlex fait exception au quota de photos. 300 par jour au lieu de 20 (15 passages x 5 produits x 4 photos). Les autres boutiques restent à 20.
+- **Réglage** : table `private.storage_quota_exceptions`. Remise à zéro à minuit UTC, soit 19 h en Haïti l'hiver.
+- **À surveiller** : le volume total des fichiers (1 Go par boutique).
