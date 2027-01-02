@@ -1587,3 +1587,13 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - Effet : la bande passante Supabase baisse. L'espace de 1 Go n'est **pas** libéré tant que les originaux y restent ; les supprimer demande une autre vérification que celle décrite ci-dessus et l'accord de la propriétaire.
 - À surveiller : chaque photo non gardée par le téléphone compte comme une requête du Worker (limite quotidienne de la formule gratuite).
 - L'en-tête `x-valex-photo` indique la provenance (`r2` ou `supabase`).
+
+### Défis payés au clic, pour toutes les boutiques (2 janvier 2027)
+- **Décision de la propriétaire** : on ne paie plus à la vue. Chaque participant reçoit un lien unique `valexboutique.store/d/CODE`, à mettre sous sa vidéo ou dans sa bio, sur la plateforme de son choix.
+- **Règles** : trois paliers choisis par la boutique ; participation illimitée, sans candidature ; le premier arrivé gagne chaque palier ; 5 % pour VAlex ; publication gratuite ; budget réservé d'avance.
+- **Un clic compte** une fois par téléphone et par adresse IP, pour chaque lien. La page du lien doit être vue : les aperçus et les robots ne comptent pas.
+- **Gagnant** : attribué automatiquement ; l'administration vérifie (pays, modèle de téléphone, clics refusés, lien de la publication), puis paie. Un refus passe le palier à la personne suivante.
+- **Défi VAlex** : 120 clics = 5 000 GDS, 350 = 15 000 GDS, 580 = 25 000 GDS, jusqu'au 31 mars 2027. « Ouvre bientôt » tant que 47 250 GDS (45 000 + 5 %) ne sont pas réservés.
+- **Limite connue** : plusieurs clients d'un opérateur mobile peuvent partager la même adresse IP. Le compteur peut donc compter moins que la réalité, jamais plus.
+- **Bandeau** : `ad_home` est en lecture seule ; les comptes connectés ne reçoivent plus d'erreur 429.
+- Remplace la PR 533. **Cache PWA `v137`**.
