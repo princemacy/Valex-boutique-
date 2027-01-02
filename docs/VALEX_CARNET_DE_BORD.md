@@ -1551,3 +1551,8 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Ticket** : chaque vidéo a un secret de 20 minutes, gardé haché dans `private.connector_videos`, qui n'ouvre que son propre fichier. La clé de service ne sort pas de Supabase.
 - **Déploiement des fonctions** : `valex-product-api`, `valex-auto-moderate` et `valex-connector-video` sont déployées par un petit fichier qui importe le code de ce dépôt à un commit précis. Pour connaître le code en ligne, lire ce commit. Pour mettre à jour, redéployer avec le nouveau commit.
 - **Lien d'envoi depuis le téléphone** : `valex_video_upload_link` donne une adresse privée `/envoi-video#…`. La personne y choisit sa vidéo, sans se connecter. Un lien = une vidéo, 30 minutes, cinq liens ouverts au maximum par accès. Le secret est après le `#` (absent des journaux) et gardé haché dans `private.connector_video_links`. Même quota et même contrôle que les autres vidéos. Une fiche vide laissée par un envoi abandonné est retirée à la création du lien suivant.
+
+### Prix par 3 et par 12 par le connecteur (1er janvier 2027)
+- **Cause** : `valex_product_api_variant_update` exigeait un produit avec tailles ou couleurs, alors que le site et le panier acceptent les lots sur tous les produits.
+- **Maintenant** : accepté sur la variante unique d'un produit simple. Le prix envoyé est le total du lot, et doit être plus avantageux que les pièces séparées.
+- **Baisse du prix à l'unité** : un lot devenu plus cher que les pièces séparées est retiré tout seul.
