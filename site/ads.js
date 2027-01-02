@@ -270,14 +270,16 @@ export async function mount(selector, doc = document) {
   if (!host) return null;
   addStyle(doc);
   addCategoryTitle(host, doc);
+  // Les images VAlex s'affichent tout de suite : une panne ou un refus du serveur
+  // ne doit jamais faire disparaître le bandeau.
+  render(resolveImages(buildAdDisplay([])), host, doc);
   try {
     const display = await load();
-    return render(display, host, doc);
-  } catch (_) {
-    host.replaceChildren();
-    host.hidden = true;
-    return host;
+    if (display.paid.length && host.isConnected) render(display, host, doc);
+  } catch (error) {
+    console.warn("[VAlex] publicités des boutiques indisponibles", error);
   }
+  return host;
 }
 
 export function quote(tier, hours) {
