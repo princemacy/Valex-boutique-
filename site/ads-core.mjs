@@ -14,36 +14,30 @@ export const PAID_SLOTS = Object.freeze([3, 4, 5, 6, 7, 8, 9, 10]);
 
 // Promotions officielles VAlex : elles sont distinctes des campagnes payantes
 // des boutiques et restent visibles même lorsqu'aucune campagne n'est active.
+// Chaque adresse mène à une page qui existe. `until` retire seul un visuel de saison.
+const houseAd = (id, file, title, targetUrl, until = null) => Object.freeze({
+  id,
+  title,
+  imagePath: `/ads/${file}-1440.webp`,
+  imagePathSmall: `/ads/${file}-800.webp`,
+  targetUrl,
+  until,
+  label: "Publicité VAlex",
+});
 export const VALEX_HOUSE_ADS = Object.freeze([
-  Object.freeze({
-    id: "valex-visibilite",
-    title: "Donnez plus de visibilité à vos produits",
-    imagePath: "/ads/valex-publicite-visibilite.svg",
-    targetUrl: "/#/publicite",
-    label: "Publicité VAlex",
-  }),
-  Object.freeze({
-    id: "valex-clients",
-    title: "Attirez plus de clients vers votre boutique",
-    imagePath: "/ads/valex-publicite-clients.svg",
-    targetUrl: "/#/publicite",
-    label: "Publicité VAlex",
-  }),
-  Object.freeze({
-    id: "valex-promotions",
-    title: "Faites connaître vos promotions",
-    imagePath: "/ads/valex-publicite-promotions.svg",
-    targetUrl: "/#/publicite",
-    label: "Publicité VAlex",
-  }),
-  Object.freeze({
-    id: "valex-nouveautes",
-    title: "Mettez vos nouveautés en avant",
-    imagePath: "/ads/valex-publicite-nouveautes.svg",
-    targetUrl: "/#/publicite",
-    label: "Publicité VAlex",
-  }),
+  houseAd("valex-bonne-annee-2027", "bonne-annee-2027",
+    "Bonne année 2027 : découvrez les boutiques VAlex", "/#/boutiques", "2027-02-01T05:00:00Z"),
+  houseAd("valex-boutique-officielle", "boutique-officielle",
+    "La boutique de VAlex est disponible : visitez dès maintenant", "/#/boutique/valex"),
+  houseAd("valex-visibilite", "visibilite-produits",
+    "Donnez plus de visibilité à vos produits", "/#/visibilite"),
+  houseAd("valex-gagnez-video", "gagnez-video",
+    "Gagnez jusqu’à 25 000 GDS avec une vidéo : rejoignez VAlex", "/#/defis-influenceur"),
 ]);
+
+export function activeHouseAds(now = Date.now()) {
+  return VALEX_HOUSE_ADS.filter((ad) => !ad.until || now < Date.parse(ad.until));
+}
 export const AD_TIERS = Object.freeze(["standard", "premium"]);
 export const AD_DURATIONS = Object.freeze([1, 24, 168, 720, 2160]);
 
@@ -152,10 +146,10 @@ export function normalizeAdRows(rows) {
 
 // Prepare l'affichage : promotions fixes VAlex et campagnes boutique reelles.
 // Les emplacements payants vides restent vides ; aucune boutique n'est inventee.
-export function buildAdDisplay(rows) {
+export function buildAdDisplay(rows, now = Date.now()) {
   const paid = normalizeAdRows(rows);
   return {
-    house: VALEX_HOUSE_ADS.map((ad) => ({ ...ad })),
+    house: activeHouseAds(now).map((ad) => ({ ...ad })),
     paid,
     filled: paid.length,
     total: AD_SLOT_COUNT,

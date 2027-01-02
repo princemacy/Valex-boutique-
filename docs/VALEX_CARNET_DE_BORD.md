@@ -1556,3 +1556,13 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Cause** : `valex_product_api_variant_update` exigeait un produit avec tailles ou couleurs, alors que le site et le panier acceptent les lots sur tous les produits.
 - **Maintenant** : accepté sur la variante unique d'un produit simple. Le prix envoyé est le total du lot, et doit être plus avantageux que les pièces séparées.
 - **Baisse du prix à l'unité** : un lot devenu plus cher que les pièces séparées est retiré tout seul.
+
+### Nouveau bandeau publicitaire de l'accueil (1er janvier 2027)
+- **Décision de la propriétaire** : les quatre anciens cadres SVG sont retirés et remplacés par ses quatre images.
+- **Liens** : Bonne année → `#/boutiques` ; boutique disponible → `#/boutique/valex` ; visibilité (« J'accepte ») → `#/visibilite` ; 25 000 GDS → `#/defis-influenceur`.
+- **Page `#/visibilite`** : nouvelle. Elle enregistre ou retire l'accord avec `shop_visibility_set`, comme la case de « Ma boutique ».
+- **Bonne année** : se retire seule le 1er février 2027 (`until` dans `ads-core.mjs`).
+- **Réseau lent** : deux tailles par image (800 et 1440). Chaque image est demandée juste avant son passage, jamais préchargée par la PWA.
+- **Image retouchée** : le bas du mot « confiance » était effacé sur « boutique disponible ».
+- **À surveiller** : aucune campagne d'influenceur n'existe encore ; le montant de 25 000 GDS n'est donc couvert par aucune récompense réservée. Seul TikTok est accepté aujourd'hui dans les défis.
+- **Cache PWA `v134`**.

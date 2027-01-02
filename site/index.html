@@ -931,6 +931,7 @@ const PAGE_META={
   'livraison':['Livraison | VAlex Boutique','Vos modes et frais de livraison.'],
   'paiement':['Paiement | VAlex Boutique','Vos moyens de paiement sur VAlex.'],
   'publicite':['Publicités | VAlex Boutique','Réservez un emplacement publicitaire sur VAlex.'],
+  'visibilite':['Visibilité | VAlex Boutique','Autorisez VAlex à montrer vos produits sur les réseaux sociaux. Gratuit et facultatif.'],
   'relais':['Relais | VAlex Boutique','Les points relais VAlex.'],
   'tableau-de-bord':['Tableau de bord vendeur | VAlex','Vos ventes, vos commandes et vos statistiques.'],
   'ma-boutique':['Ma boutique | VAlex','La fiche de votre boutique.'],
@@ -1135,7 +1136,7 @@ async function route(){
     'livreurs':()=>V.couriers(), 'reglages':()=>V.prefs(), 'occasion':()=>V.occasion(a,(location.hash.split('/')[3]||'')), 'enfants':()=>V.kids(a,(location.hash.split('/')[3]||'')), 'tableau-de-bord':V.dash, 'ma-boutique':V.myShop,
     'produits':()=>a?V.productForm(a==='nouveau'?null:a):V.myProducts(),
     'commandes':V.orders, 'livraison':V.delivery, 'paiement':V.payment,
-    'publicite':V.ads,
+    'publicite':V.ads, 'visibilite':()=>V.visibility(),
     'abonnement':()=>{if(!vendor)topbar('public');}, 'parametres':V.settings,
     'videos':()=>V.feed(a), 'boutiques':()=>V.shopsList(), 'commander':()=>V.checkout(), 'merci':()=>V.thanks(),
     'paiement-retour':()=>V.paymentReturn(a,false), 'paiement-annule':()=>V.paymentReturn(a,true),
@@ -9094,6 +9095,32 @@ V.myShop=function(){ _mv.call(this); const f=$('#view .card__f'); if(!f||!S.shop
   box.onchange=async()=>{ const want=box.checked; box.disabled=true;
     const {error}=await sb.rpc('shop_visibility_set',{p_shop:S.shop.id,p_allowed:want}); box.disabled=false;
     if(error){box.checked=!want;return fail(error,'Visibilité');} toast(want?'Visibilité activée.':'Visibilité désactivée.'); }; };
+/* Page d'arrivée du bandeau « Donnez plus de visibilité à vos produits ». */
+V.visibility=async function(){
+  const routeToken=location.hash;
+  topbar('back',{title:'Visibilité'});
+  const page=action=>this.set('<div class="phead enter"><div class="phead__t"><h1>Plus de visibilité pour vos produits</h1><p>VAlex peut montrer vos articles sur ses réseaux sociaux.</p></div></div>'+
+    '<div class="card enter"><div class="card__b"><table class="measure-tab">'+
+    '<tr><td>Où ?</td><td>TikTok, Facebook, Instagram et WhatsApp</td></tr>'+
+    '<tr><td>Ce que VAlex montre</td><td>Photos, vidéos, nom et prix</td></tr>'+
+    '<tr><td>Prix</td><td>Gratuit et facultatif</td></tr>'+
+    '<tr><td>Changer d\'avis</td><td>À tout moment, ici ou dans « Ma boutique »</td></tr></table>'+
+    '<div id="visAct" style="margin-top:16px">'+action+'</div></div></div>');
+  if(!S.user)return page('<p class="t-sub" style="margin-bottom:12px">Connectez-vous avec le compte de votre boutique pour accepter.</p><a class="btn btn--pri" href="#/compte">Se connecter</a>');
+  if(S.partnerContext)return page('<p class="t-sub">Seul le propriétaire de la boutique peut faire ce choix.</p>');
+  if(!S.shop)return page('<p class="t-sub" style="margin-bottom:12px">Il faut une boutique sur VAlex pour activer cette option.</p><a class="btn btn--pri" href="#/devenir-vendeur">Ouvrir ma boutique</a>');
+  page('<p class="t-sub">Lecture de votre choix…</p>');
+  const paint=on=>{ const h=$('#visAct'); if(!h)return;
+    h.innerHTML=(on?'<p class="t-sub" style="margin-bottom:12px"><strong>C\'est activé.</strong> <span>VAlex peut montrer vos produits.</span></p>':'')+
+      '<button type="button" class="btn '+(on?'btn--ghost':'btn--pri')+'" id="visB">'+(on?'Retirer mon accord':'J\'accepte')+'</button>';
+    $('#visB').onclick=async e=>{ const b=e.currentTarget; b.disabled=true;
+      const {error}=await sb.rpc('shop_visibility_set',{p_shop:S.shop.id,p_allowed:!on});
+      if(error){b.disabled=false;return fail(error,'Visibilité');}
+      toast(on?'Visibilité désactivée.':'Visibilité activée.'); paint(!on); }; };
+  try{ const choice=await visibilityChoice(); if(location.hash===routeToken)paint(choice===true); }
+  catch(e){ if(location.hash!==routeToken)return; const h=$('#visAct');
+    if(h){h.innerHTML='<button type="button" class="btn" id="visR">Réessayer</button>';$('#visR').onclick=()=>V.visibility();} fail(e,'Visibilité'); }
+};
 const _dl=V.delivery;
 V.delivery=async function(){ await _dl.apply(this,arguments); if(!S.shop)return;
   const {data:d}=await sb.from('shop_delivery').select('express_city,terminal_ok').eq('shop_id',S.shop.id).maybeSingle();
@@ -12542,9 +12569,9 @@ window.VAlexVideoApp = Object.freeze({
 <script src="/video-upload.js?v=20261228-upload-recovery1" defer></script>
 <script src="/loading-animations.js?v=20261226-skeleton-flow1" defer></script>
 <script src="/valex-pro-public.js?v=20261230-wallet-checkout1" defer></script>
-<script type="module" src="/ads.js?v=20261224-rotor"></script>
+<script type="module" src="/ads.js?v=20270101-bandeau1"></script>
 <script type="module" src="/modules-tardifs.js?v=20270101-1"></script>
-<script type="module" src="/locale.js?v=20261231-seller-kreyol1"></script>
+<script type="module" src="/locale.js?v=20270101-visibilite1"></script>
 
 <script type="module" src="/pwa.js?v=20261220-install-dismiss1"></script>
 <script type="module" src="/firebase-analytics.js?v=20270101-commande2"></script>
