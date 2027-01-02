@@ -139,6 +139,6 @@ test("receipt UI is sourced from the ownership-checked RPC and supports printabl
 });
 
 test("receipt module is included in the versioned offline shell cache", () => {
-  assert.match(serviceWorker, /valex-static-v135/);
+  assert.match(serviceWorker, /valex-static-v136/);
   assert.match(serviceWorker, /\/payment-receipt\.js\?v=20261231-receipt1/);
 });
