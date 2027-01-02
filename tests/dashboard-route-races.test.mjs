@@ -49,8 +49,8 @@ test("les offres VAlex Pro sont empilées et lisibles sur les écrans étroits",
 test("le cache PWA est invalidé de façon cohérente après les corrections mobiles", () => {
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(sw, /const CACHE = "valex-static-v135"/);
-  assert.match(worker, /valex-static-v135/);
+  assert.match(sw, /const CACHE = "valex-static-v136"/);
+  assert.match(worker, /valex-static-v136/);
 });
 
 

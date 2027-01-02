@@ -74,6 +74,9 @@ export function resolveImages(display) {
     if (!["product-images", "shop-logos"].includes(bucket) || !rest.length) {
       return null;
     }
+    if (bucket === "product-images") {
+      return "/media/public/product-images/" + rest.map(encodeURIComponent).join("/");
+    }
     try {
       cache ??= client();
       return cache.storage.from(bucket).getPublicUrl(rest.join("/")).data
