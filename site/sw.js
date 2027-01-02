@@ -8,13 +8,14 @@
 // message, notification privee, KYC) n'entre dans le cache. Aucun contenu de
 // notification n'est invente : sans charge utile, un texte neutre s'affiche.
 
-// Invalidation du shell : nouveau bandeau de l’accueil. Ses images ne sont pas préchargées (réseau lent).
-const CACHE = "valex-static-v135";
+// Invalidation du shell : photos des produits servies par le site (Cloudflare R2).
+const CACHE = "valex-static-v136";
 const PUBLIC_IMAGE_CACHE = "valex-public-images-v1";
 const PUBLIC_IMAGE_CACHE_LIMIT = 50;
 const PUBLIC_IMAGE_MAX_BYTES = 1000000;
 const PUBLIC_MEDIA_ORIGIN = "https://amigpgmtbyfobbcjlave.supabase.co";
 const PUBLIC_MEDIA_PATH = /^\/storage\/v1\/(?:object|render\/image)\/public\/(?:product-images|shop-logos)\//;
+const SITE_PHOTO_PATH = /^\/media\/public\/product-images\//;
 const OFFLINE_SHELL = "/";
 
 const PRECACHE = [
@@ -38,7 +39,7 @@ const PRECACHE = [
   "/favicon-32.png",
   "/modules-tardifs.js?v=20270101-1",
   "/ads-core.mjs?v=20270101-bandeau1",
-  "/ads.js?v=20270101-bandeau2",
+  "/ads.js?v=20270102-photos1",
   "/pwa.js?v=20261220-install-dismiss1",
   "/app-install.css?v=20261229-pwa-suite1",
   "/app-install.js?v=20261229-pwa-suite1",
@@ -87,7 +88,7 @@ const PRECACHE = [
   "/chat-viewport.js?v=20261224-chat-keyboard2",
   "/video-upload.js?v=20261228-upload-recovery1",
   "/video-upload.css?v=20261222-upload-mobile-sticky1",
-  "/video-experience.js?v=20261231-reference1",
+  "/video-experience.js?v=20270102-photos1",
   "/video-experience.css?v=20261231-reference1",
   "/payment-receipt.js?v=20261231-receipt1",
   "/moncash.svg",
@@ -141,8 +142,8 @@ self.addEventListener("fetch", (event) => {
   // Public approved photos only: keep a small offline cache for weak mobile connections.
   // Private staging, signed URLs, API responses and user data are never cached here.
   if (
-    url.origin === PUBLIC_MEDIA_ORIGIN &&
-    PUBLIC_MEDIA_PATH.test(url.pathname) &&
+    ((url.origin === PUBLIC_MEDIA_ORIGIN && PUBLIC_MEDIA_PATH.test(url.pathname)) ||
+      (url.origin === self.location.origin && SITE_PHOTO_PATH.test(url.pathname))) &&
     !url.searchParams.has("token") &&
     !request.headers.has("authorization")
   ) {
@@ -152,7 +153,8 @@ self.addEventListener("fetch", (event) => {
       const refresh = fetch(request).then(async (response) => {
         const type = response.headers.get("content-type") || "";
         const control = response.headers.get("cache-control") || "";
-        const size = Number(response.headers.get("content-length") || 0);
+        const size = Number(response.headers.get("content-length") || 0) ||
+          (response.ok && /^image\//i.test(type) ? (await response.clone().blob()).size : 0);
         if (
           response.ok &&
           /^image\/(?:jpeg|png|webp|gif|avif)(?:;|$)/i.test(type) &&

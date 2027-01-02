@@ -1577,3 +1577,13 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Décision de la propriétaire** : la boutique officielle VAlex fait exception au quota de photos. 300 par jour au lieu de 20 (15 passages x 5 produits x 4 photos). Les autres boutiques restent à 20.
 - **Réglage** : table `private.storage_quota_exceptions`. Remise à zéro à minuit UTC, soit 19 h en Haïti l'hiver.
 - **À surveiller** : le volume total des fichiers (1 Go par boutique).
+
+## 2 janvier 2027 — photos des produits servies depuis Cloudflare R2
+
+- **Décision de la propriétaire** : ranger les photos des produits sur Cloudflare R2.
+- Le site demande les photos à `/media/public/product-images/…`. Le Worker lit R2 (`photos/product-images/…`), sinon Supabase, puis copie la photo dans R2.
+- L'original Supabase reste la référence. Au plus une fois par heure, le Worker vérifie qu'il existe : une photo retirée par le vendeur ou la modération disparaît aussi de R2. En panne de Supabase, la photo R2 reste visible.
+- L'envoi, le contrôle automatique, les quotas et `storage_path` ne changent pas. Aucun original n'est supprimé.
+- Effet : la bande passante Supabase baisse. L'espace de 1 Go n'est **pas** libéré tant que les originaux y restent ; les supprimer demande une autre vérification que celle décrite ci-dessus et l'accord de la propriétaire.
+- À surveiller : chaque photo non gardée par le téléphone compte comme une requête du Worker (limite quotidienne de la formule gratuite).
+- L'en-tête `x-valex-photo` indique la provenance (`r2` ou `supabase`).

@@ -1068,7 +1068,7 @@
     if (!value) return "";
     if (/^(https?:|data:|blob:)/i.test(value)) return value;
     const storagePath = value.replace(/^product-images\//, "");
-    return getSupabase().storage.from("product-images").getPublicUrl(storagePath).data.publicUrl || "";
+    return "/media/public/product-images/" + storagePath.split("/").map(encodeURIComponent).join("/");
   }
 
   function profileCount(value) {

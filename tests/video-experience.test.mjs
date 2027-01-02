@@ -73,11 +73,11 @@ test("new video assets are linked and included in the new PWA cache", () => {
   const html = read("site/index.html");
   const sw = read("site/sw.js");
   const worker = read("site/_worker.js");
-  assert.match(html, /video-experience\.js\?v=20261231-reference1/);
+  assert.match(html, /video-experience\.js\?v=20270102-photos1/);
   assert.match(html, /video-experience\.css\?v=20261231-reference1/);
-  assert.match(sw, /valex-static-v135/);
-  assert.match(sw, /video-experience\.js\?v=20261231-reference1/);
-  assert.match(worker, /valex-static-v135/);
+  assert.match(sw, /valex-static-v136/);
+  assert.match(sw, /video-experience\.js\?v=20270102-photos1/);
+  assert.match(worker, /valex-static-v136/);
   assert.match(worker, /video-experience\.css\?v=20261231-reference1/);
 });
 
@@ -176,7 +176,7 @@ test("la reprise vidéo vérifie le stockage privé et réutilise la même publi
   assert.match(uploader, /VAlexVideoDraftStore\.remove\(String\(id\)\)/);
   assert.match(js, /retryVideoPost/);
   assert.match(js, /Choisir le fichier original/);
-  assert.match(html, /video-experience\.js\?v=20261231-reference1/);
+  assert.match(html, /video-experience\.js\?v=20270102-photos1/);
 });
 
 test("les notes de modération sont échappées et la reprise est limitée au contrôle technique", () => {

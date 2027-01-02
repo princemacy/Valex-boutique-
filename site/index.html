@@ -398,7 +398,11 @@ function videoUrl(path){
   if(isR2VideoPath(path))return '/media/videos/'+String(path).split('/').map(encodeURIComponent).join('/');
   return imgUrl('product-videos-public',path);
 }
-const prodImg=p=>imgUrl('product-images',p);
+/* Photos des produits publiées : servies par le site depuis Cloudflare R2 (Supabase en secours). */
+function prodImg(path){
+  if(!path||/^(https?:|data:|blob:|demo:)/.test(path)||STAGED_MEDIA_URLS.has(path))return imgUrl('product-images',path);
+  return '/media/public/product-images/'+String(path).split('/').map(encodeURIComponent).join('/');
+}
 const shopImg=p=>imgUrl('shop-logos',p);
 const avatarImg=p=>imgUrl(p&&(/(?:^|\/)avatar-[a-f0-9]{32}\.jpg$/i.test(p)||/^profile-avatars\//i.test(p)?'profile-avatars':'shop-logos'),p);
 
@@ -12569,7 +12573,7 @@ window.VAlexVideoApp = Object.freeze({
 <script src="/video-upload.js?v=20261228-upload-recovery1" defer></script>
 <script src="/loading-animations.js?v=20261226-skeleton-flow1" defer></script>
 <script src="/valex-pro-public.js?v=20261230-wallet-checkout1" defer></script>
-<script type="module" src="/ads.js?v=20270101-bandeau2"></script>
+<script type="module" src="/ads.js?v=20270102-photos1"></script>
 <script type="module" src="/modules-tardifs.js?v=20270101-1"></script>
 <script type="module" src="/locale.js?v=20270101-visibilite1"></script>
 
@@ -12578,6 +12582,6 @@ window.VAlexVideoApp = Object.freeze({
 
  <script src="/navigation-haitienne.js?v=20261211-1" defer></script>
 <script src="/chat-viewport.js?v=20261224-chat-keyboard2" defer></script>
-<script src="/video-experience.js?v=20261231-reference1" defer></script>
+<script src="/video-experience.js?v=20270102-photos1" defer></script>
 </body>
 </html>
