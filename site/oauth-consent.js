@@ -131,7 +131,8 @@
         authorization_id: authorizationId,
         allow_create: byId("allow-create").checked,
         allow_publish: byId("allow-publish").checked,
-        allow_update: byId("allow-update").checked
+        allow_update: byId("allow-update").checked,
+        allow_videos: byId("allow-videos").checked
       }),
       cache: "no-store",
       credentials: "omit"

@@ -5,7 +5,7 @@ import { Image as ImageScript } from "npm:imagescript@4.0.1";
 const ORIGIN = "https://valexboutique.store";
 const cors = {
   "Access-Control-Allow-Origin": ORIGIN,
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-valex-api-key, x-valex-api-key-id",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-valex-api-key, x-valex-api-key-id, x-valex-video-ticket",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
 };
@@ -36,11 +36,14 @@ function isR2VideoPath(path: string): boolean {
   const parts = String(path || "").split("/");
   return parts.length === 2 && /^r2-[0-9a-f-]{36}\.(?:mp4|webm|mov)$/i.test(parts[1]);
 }
+// Une vidéo du connecteur utilise un ticket temporaire limité à son seul fichier, jamais la clé de service.
+const r2Auth = (token: string): Record<string, string> => token.startsWith("vvt_")
+  ? { "x-valex-video-ticket": token } : { "Authorization": "Bearer " + token };
 async function fetchR2VideoBytes(kind: "asset" | "post", id: string, token: string): Promise<Uint8Array> {
   const field = kind === "asset" ? "assetId" : "postId";
   const response = await fetch(ORIGIN + "/api/media/video/download", {
     method: "POST",
-    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    headers: { ...r2Auth(token), "Content-Type": "application/json" },
     body: JSON.stringify({ [field]: id }),
   });
   if (!response.ok) throw new Error("r2_video_download_failed");
@@ -52,7 +55,7 @@ async function r2VideoAction(action: "publish" | "delete", kind: "asset" | "post
   const field = kind === "asset" ? "assetId" : "postId";
   const response = await fetch(ORIGIN + "/api/media/video/" + action, {
     method: "POST",
-    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    headers: { ...r2Auth(token), "Content-Type": "application/json" },
     body: JSON.stringify({ [field]: id }),
   });
   if (!response.ok) throw new Error("r2_video_" + action + "_failed");
@@ -233,7 +236,7 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceKey) return json({ error: "server_configuration_missing" }, 500);
   const authHeader = req.headers.get("Authorization") || "";
-  const token = authHeader.replace(/^Bearer\s+/i, "");
+  let token = authHeader.replace(/^Bearer\s+/i, "");
   if (!token) return json({ error: "unauthorized" }, 401);
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const internalApiCall = token === serviceKey;
@@ -399,7 +402,14 @@ Deno.serve(async (req: Request) => {
     return json({ status, published: false, orientation, aspectRatio: ratio, confidence: decision.confidence, reason: decision.reason });
   }
 
-  if (internalApiCall) return json({ error: "api_key_cannot_moderate_video_posts" }, 403);
+  if (internalApiCall) {
+    const ticket = req.headers.get("x-valex-video-ticket") || "";
+    const { data: granted, error: ticketError } = ticket
+      ? await admin.rpc("valex_connector_video_ticket", { p_ticket: ticket }) : { data: null, error: null };
+    if (ticketError || !granted || granted.id !== postId) return json({ error: "api_key_cannot_moderate_video_posts" }, 403);
+    authData = { user: { id: granted.user_id } };
+    token = ticket;
+  }
   const { data: post, error: postError } = await admin.from("video_posts").select("*").eq("id", postId).maybeSingle();
   if (postError || !post) return json({ error: "post_not_found" }, 404);
   if (post.user_id !== authData.user.id) return json({ error: "post_owner_only" }, 403);

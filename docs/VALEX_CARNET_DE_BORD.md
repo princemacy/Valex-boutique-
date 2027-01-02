@@ -1543,3 +1543,10 @@ Plan en 12 lots. Le lot 1 est fini, les lots 2 et 3 sont en cours. Le détail in
 - **Descriptions** : le délai de livraison n'y est plus écrit, la fiche le montre déjà.
 - **Page boutique** : la présentation est maintenant juste sous le nom. La fiche confiance s'affichait deux ou trois fois quand la page se dessinait plusieurs fois ; elle est unique.
 - **Fiche produit** : « Une seule pièce : Lo 60… » est remplacé par « 1 lot = 60 pièces » pour les ventes par lot.
+
+### Vidéos par le connecteur VAlex (1er janvier 2027)
+- **Outils** : `valex_video_post` (tout genre, ou liée à un produit), `valex_video_list` (statut, raison, vues, lien), `valex_video_retry` (après une panne technique). Autorisation séparée `videos:publish`.
+- **Fichier** : lien public direct en https, MP4, WebM ou MOV, 30 Mo maximum.
+- **Mêmes règles que le site** : quota `video-post` (2 par minute, 8 par heure, 20 par jour), droits sur la boutique, contrôle automatique et refus des filigranes d'autres plateformes avant toute publication.
+- **Ticket** : chaque vidéo a un secret de 20 minutes, gardé haché dans `private.connector_videos`, qui n'ouvre que son propre fichier. La clé de service ne sort pas de Supabase.
+- **Déploiement des fonctions** : `valex-product-api`, `valex-auto-moderate` et `valex-connector-video` sont déployées par un petit fichier qui importe le code de ce dépôt à un commit précis. Pour connaître le code en ligne, lire ce commit. Pour mettre à jour, redéployer avec le nouveau commit.

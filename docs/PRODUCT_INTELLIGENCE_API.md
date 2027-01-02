@@ -294,3 +294,11 @@ The maximum lifetime is 365 days. A null or omitted expiry creates a non-expirin
 ## Errors
 
 Common error codes include `invalid_api_key`, `insufficient_scope`, `rate_limit_exceeded`, `invalid_product_code`, `product_not_found`, `product_create_forbidden`, `product_update_forbidden`, `product_delete_forbidden`, `media_upload_failed`, `media_delete_forbidden`, `product_publish_forbidden` and `catalog_unavailable`.
+
+## Videos through MCP
+
+Requires `videos:publish`, granted separately on the consent page or when creating a key.
+
+- `valex_video_post`: posts a general video, or a product video when `product_id` is set. VAlex downloads `video_url` (direct public HTTPS link, MP4/WebM/MOV, 30 MB maximum), runs the same automatic review as the site, then publishes it only if accepted. `idempotency_key` is required.
+- `valex_video_list`: lists the account's videos with status, review reason, views and link.
+- `valex_video_retry`: restarts a review interrupted by a technical failure. It never changes an existing decision.
