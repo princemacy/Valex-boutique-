@@ -17,7 +17,7 @@ test("product and standalone-video views are counted as qualified, daily-dedupli
   assert.match(migration, /interval '10 minutes'/);
   assert.match(migration, /FROM public\.catalog_products cp/);
   assert.match(html, /PRODUCT_CARD_VIEW_IO/);
-  assert.match(html, /PRODUCT_CARD_VIEW_DELAY_MS=650/);
+  assert.match(html, /PRODUCT_CARD_VIEW_DELAY_MS=200/);
   assert.match(html, /PRODUCT_CARD_VIEW_THRESHOLD=\.35/);
   assert.match(html, /function productCardVisibleRatio\(card\)/);
   assert.match(html, /data-share-channel="whatsapp"/);
@@ -134,5 +134,20 @@ test("catalog v2 supports prefix search, AI tags, delivery filters and expanded 
   assert.match(publish, /selected_category_label/);
   assert.match(ai, /search_tags/);
   assert.match(ai, /N'ajoute jamais une marque/);
-  assert.match(sw, /valex-static-v137/);
+  assert.match(sw, /valex-static-v138/);
+});
+
+test("un produit affiché à l'écran compte comme une vue, où qu'il apparaisse", () => {
+  const start = html.indexOf("function startProductCardViews()");
+  assert.ok(start > 0);
+  const starter = html.slice(start, html.indexOf("\nstartProductCardViews();", start));
+  // Branché sur la page, pas sur bindCards : une redéfinition de bindCards avait coupé le comptage.
+  assert.match(starter, /new MutationObserver\(look\)\.observe\(document\.body/);
+  assert.match(html, /\nstartProductCardViews\(\);/);
+  assert.match(html, /sb\.rpc\('count_product_views',\{p_ids:/);
+  const sql = read("supabase/migrations/20270102170000_product_views_on_screen.sql");
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.count_product_views/);
+  assert.match(sql, /content_view_dedup/);
+  assert.match(sql, /cardinality\(p_ids\) > 60/);
+  assert.match(sql, /TO anon, authenticated, service_role/);
 });
