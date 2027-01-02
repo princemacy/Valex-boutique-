@@ -404,3 +404,9 @@ test("les prix par 3 et par 12 marchent pour un produit sans taille ni couleur",
   assert.match(sql, /l3>=u\*3 OR l12>=u\*12 OR l12>l3\*4/);
   assert.match(api, /Prix TOTAL de 3 pièces/);
 });
+
+test("seule une boutique inscrite dans les exceptions dépasse le quota de photos", () => {
+  const sql = read("supabase/migrations/20270102130000_official_shop_photo_quota.sql");
+  assert.match(sql, /WHERE x\.shop_id=p_shop\),pol\.max_images_per_day\)/);
+  assert.match(sql, /revoke all on private\.storage_quota_exceptions from public, anon, authenticated/);
+});
