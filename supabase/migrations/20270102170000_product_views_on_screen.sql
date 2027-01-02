@@ -40,9 +40,13 @@ BEGIN
   END;
 
   -- Produits publics, pas encore vus aujourd'hui par cette personne.
+  -- On lit les tables et non la vue catalog_products : celle-ci appelle product_sold,
+  -- qui consomme une unité du quota de la personne pour chaque produit lu.
   SELECT array_agg(cp.id ORDER BY cp.id) INTO v_ids
-  FROM public.catalog_products cp
+  FROM public.products cp
+  JOIN public.shops s ON s.id = cp.shop_id
   WHERE cp.id = ANY (p_ids)
+    AND cp.status = 'published' AND s.is_active AND s.status = 'approved'
     AND NOT EXISTS (
       SELECT 1 FROM private.content_view_dedup d
       WHERE d.content_type = 'product' AND d.content_id = cp.id
